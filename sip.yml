@@ -74,10 +74,6 @@ env:
     value: https://auth.vseth.ethz.ch/auth
   - name: "RUNTIME_FRONTEND_KEYCLOAK_REALM"
     value: VSETH
-  - name: "FRONTEND_UNLOCK_DEPOSIT_NOTICE"
-    secret:
-      key: frontend-unlock-deposit-notice
-      create: provided
   - name: "BANNED_USERS"
     secret:
       key: banned-users
