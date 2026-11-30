@@ -1,4 +1,3 @@
-import { useRequest } from "ahooks";
 import {
   Alert,
   Button,
@@ -17,7 +16,7 @@ import useForm from "../hooks/useForm";
 import useInitialState from "../hooks/useInitialState";
 import { createOptions, options } from "../utils/ts-utils";
 import AttachmentsEditor, { EditorAttachment } from "./attachments-editor";
-import OfferedInEditor from "./offered-in-editor";
+import OfferedInEditor, { type OfferedIn } from "./offered-in-editor";
 import UserSetEditor from "./user-set-editor";
 import { IconDeviceFloppy, IconX } from "@tabler/icons-react";
 import { CategoryData, CategoryDataAttachment } from "../api/model";
@@ -33,20 +32,18 @@ import {
   removeUserFromCategorySet,
   setCategoryMetadata,
 } from "../api/hooks/categories";
+import { useMutation } from "@tanstack/react-query";
 
-export interface CategoryMetaDataDraft extends Omit<
-  CategoryData,
-  "attachments"
-> {
-  attachments: EditorAttachment[];
-}
+export type CategoryMetaDataDraft = Omit<CategoryData, "attachments"> & {
+  attachments: readonly EditorAttachment[];
+};
 
 const applyChanges = async (
   slug: string,
   oldMetaData: CategoryData,
   newMetaData: CategoryMetaDataDraft,
-  oldOfferedIn: (readonly [string, string])[],
-  newOfferedIn: (readonly [string, string])[],
+  oldOfferedIn: OfferedIn,
+  newOfferedIn: OfferedIn,
 ) => {
   const metadataDiff: Partial<CategoryData> = {};
   if (oldMetaData.displayname !== newMetaData.displayname)
@@ -193,7 +190,7 @@ interface CategoryMetaDataEditorProps {
   currentMetaData: CategoryData;
   onMetaDataChange: (newMetaData: CategoryData) => void;
   close: () => void;
-  offeredIn: (readonly [string, string])[];
+  offeredIn: OfferedIn;
 }
 const CategoryMetaDataEditor: React.FC<CategoryMetaDataEditorProps> = ({
   onMetaDataChange,
@@ -201,34 +198,44 @@ const CategoryMetaDataEditor: React.FC<CategoryMetaDataEditorProps> = ({
   close,
   offeredIn: propOfferedIn,
 }) => {
-  const {
-    error,
-    loading,
-    run: runApplyChanges,
-  } = useRequest(applyChanges, {
-    manual: true,
-    onSuccess: newMetaData => {
+  const editMetadata = useMutation({
+    mutationFn(data: {
+      slug: string;
+      oldMetadata: CategoryData;
+      newMetadata: CategoryMetaDataDraft;
+      oldOfferedIn: OfferedIn;
+      newOfferedIn: OfferedIn;
+    }) {
+      return applyChanges(
+        data.slug,
+        data.oldMetadata,
+        data.newMetadata,
+        data.oldOfferedIn,
+        data.newOfferedIn,
+      );
+    },
+    onSuccess(newMetaData) {
       close();
       onMetaDataChange(newMetaData);
     },
   });
-  const [offeredIn, setOfferedIn] =
-    useInitialState<(readonly [string, string])[]>(propOfferedIn);
+
+  const [offeredIn, setOfferedIn] = useInitialState<OfferedIn>(propOfferedIn);
   const {
-    registerInput,
+    registerTextInput,
     registerCheckbox,
     reset,
     formState,
     setFormValue,
     onSubmit,
-  } = useForm(currentMetaData as CategoryMetaDataDraft, data => {
-    void runApplyChanges(
-      currentMetaData.slug,
-      currentMetaData,
-      data,
-      propOfferedIn,
-      offeredIn,
-    );
+  } = useForm<CategoryMetaDataDraft>(currentMetaData, data => {
+    editMetadata.mutate({
+      slug: currentMetaData.slug,
+      oldMetadata: currentMetaData,
+      newMetadata: data,
+      oldOfferedIn: propOfferedIn,
+      newOfferedIn: offeredIn,
+    });
   });
   return (
     <>
@@ -236,7 +243,9 @@ const CategoryMetaDataEditor: React.FC<CategoryMetaDataEditorProps> = ({
         <h2>Edit Category</h2>
         <CloseButton onClick={close} />
       </Group>
-      {error && <Alert color="red">{error.message}</Alert>}
+      {editMetadata.isError && (
+        <Alert color="red">{editMetadata.error.message}</Alert>
+      )}
       <Title order={4} mb="xs">
         Metadata
       </Title>
@@ -244,7 +253,7 @@ const CategoryMetaDataEditor: React.FC<CategoryMetaDataEditorProps> = ({
         <TextInput
           disabled={currentMetaData.slug === "default"}
           label="Name"
-          {...registerInput("displayname")}
+          {...registerTextInput("displayname")}
         />
         <Grid>
           <Grid.Col span={{ md: 6 }}>
@@ -277,7 +286,7 @@ const CategoryMetaDataEditor: React.FC<CategoryMetaDataEditorProps> = ({
             />
           </Grid.Col>
         </Grid>
-        <Textarea label="Remark" {...registerInput("remark")} />
+        <Textarea label="Remark" {...registerTextInput("remark")} />
         <Grid>
           <Grid.Col span={{ md: 6 }}>
             <NativeSelect
@@ -297,7 +306,7 @@ const CategoryMetaDataEditor: React.FC<CategoryMetaDataEditorProps> = ({
             <TextInput
               type="url"
               label="More Exams Link"
-              {...registerInput("more_exams_link")}
+              {...registerTextInput("more_exams_link")}
             />
           </Grid.Col>
         </Grid>
@@ -344,7 +353,7 @@ const CategoryMetaDataEditor: React.FC<CategoryMetaDataEditorProps> = ({
         </Button>
         <Button
           leftSection={<IconDeviceFloppy />}
-          loading={loading}
+          loading={editMetadata.isPending}
           onClick={onSubmit}
         >
           Save
