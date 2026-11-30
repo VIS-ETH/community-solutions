@@ -639,6 +639,19 @@ class TestMandateManage(ComsolTest):
         self.extend()
         self.assertFalse(self.is_blocked())
 
+    def test_accept_rejected_overdue(self):
+        checked = timezone.now() - timedelta(days=20)
+        Mandate.objects.filter(pk=self.mandate.pk).update(
+            fulfilled_time=checked - timedelta(days=1),
+            checked_time=checked,
+            checked_state=Mandate.CheckedState.REJECTED,
+            rejection_reason="Test reason",
+        )
+        self.assertTrue(self.is_blocked())
+        res = self.post(f"/api/mandates/{self.mandate.pk}/accept/", {})
+        self.assertEqual(res["status"], "accepted")
+        self.assertFalse(self.is_blocked())
+
     def test_extend_requires_blocking_mandate(self):
         Mandate.objects.filter(pk=self.mandate.pk).update(
             due_at=timezone.now() + timedelta(minutes=5)

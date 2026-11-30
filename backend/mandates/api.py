@@ -69,7 +69,11 @@ def allowed_actions(request, mandate: Mandate) -> list[MandateAction]:
         return []
     status = mandate.status()
     actions: list[MandateAction] = []
-    if status in (MandateStatus.AWAITING_CHECK, MandateStatus.REJECTED):
+    if status in (
+        MandateStatus.AWAITING_CHECK,
+        MandateStatus.REJECTED,
+        MandateStatus.REJECTED_OVERDUE,
+    ):
         actions.append("accept")
     if status == MandateStatus.AWAITING_CHECK:
         actions.append("reject")
