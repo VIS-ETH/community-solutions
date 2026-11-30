@@ -461,9 +461,19 @@ class TestMandateExamAccess(ComsolTestExamData):
             )
         self.assertEqual(self.count_list_queries(), single)
 
-    def test_after_due_date(self):
-        # awaiting check, so the overdue mandate does not block login
+    def test_awaiting_check_after_due_date(self):
         self.add_mandate(due_in=-timedelta(minutes=1), fulfilled_time=timezone.now())
+        self.assert_access(True)
+
+    def test_rejected_after_due_date(self):
+        # in grace period, so the mandate does not block login
+        now = timezone.now()
+        self.add_mandate(
+            due_in=-timedelta(minutes=1),
+            fulfilled_time=now,
+            checked_time=now,
+            checked_state=Mandate.CheckedState.REJECTED,
+        )
         self.assert_access(False)
 
     def test_permanent_once_accepted_or_excused(self):

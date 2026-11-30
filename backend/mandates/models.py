@@ -139,9 +139,14 @@ class Mandate(ExportModelOperationsMixin("mandate"), models.Model):
         )
 
     def grants_access(self):
-        return timezone.now() < self.due_at or self.checked_state in (
-            Mandate.CheckedState.ACCEPTED,
-            Mandate.CheckedState.EXCUSED,
+        return (
+            self.status()
+            in (
+                MandateStatus.AWAITING_CHECK,
+                MandateStatus.ACCEPTED,
+                MandateStatus.EXCUSED,
+            )
+            or timezone.now() < self.due_at
         )
 
     def submit_transcript(self, exam):
@@ -156,11 +161,12 @@ class Mandate(ExportModelOperationsMixin("mandate"), models.Model):
 
     @staticmethod
     def categories_with_access(user):
-        # until due_at, permanently once accepted or excused
+        # until due_at, while awaiting check, permanently once accepted or excused
         return Mandate.objects.filter(
             Q(user=user)
             & (
                 Q(due_at__gt=timezone.now())
+                | Q(fulfilled_time__isnull=False, checked_state__isnull=True)
                 | Q(
                     checked_state__in=[
                         Mandate.CheckedState.ACCEPTED,
