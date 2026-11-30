@@ -110,7 +110,8 @@ def mandate_rejected(sender, mandate: Mandate):
         mandate,
         "Mandate rejected",
         f"Your transcript for {mandate.category.displayname} was rejected. "
-        f"Upload a new one before {_format_time(mandate.grace_until())} to keep access.",
+        f"Upload a new one before {_format_time(mandate.grace_until())} to avoid being blocked."
+        f"\n\nReason: {mandate.rejection_reason}",
     )
 
 
@@ -120,7 +121,7 @@ def mandate_excused(sender, mandate: Mandate):
         mandate,
         "Mandate excused",
         f"Your mandate for {mandate.category.displayname} was excused. "
-        f"You no longer need to upload a transcript.\n\nReason: {mandate.reason}",
+        f"You no longer need to upload a transcript.\n\nReason: {mandate.excuse_reason}",
     )
 
 
@@ -132,7 +133,7 @@ def mandate_extended(sender, mandate: Mandate):
         f"Your mandate for {mandate.category.displayname} was extended until "
         f"{_format_time(mandate.extended_until())}. "
         "Upload your transcript "
-        f"before then.\n\nReason: {mandate.reason}",
+        f"before then.\n\nReason: {mandate.extension_reason}",
     )
 
 

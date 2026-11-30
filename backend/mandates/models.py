@@ -42,8 +42,9 @@ class Mandate(ExportModelOperationsMixin("mandate"), models.Model):
         max_length=16,
         choices=CheckedState.choices,
     )
-    # excuse or extension reason
-    reason = models.TextField(blank=True, default="")
+    excuse_reason = models.TextField(blank=True, default="")
+    extension_reason = models.TextField(blank=True, default="")
+    rejection_reason = models.TextField(blank=True, default="")
 
     uploaded_transcript = models.ForeignKey(
         "answers.Exam", null=True, on_delete=models.SET_NULL
@@ -85,12 +86,21 @@ class Mandate(ExportModelOperationsMixin("mandate"), models.Model):
                 | Q(checked_time__isnull=False, checked_state__isnull=False),
             ),
             CheckConstraint(
-                name="mandate_reason_if_excused_or_extended",
-                condition=Q(reason__regex=r"\S")
-                | (
-                    Q(extended_time__isnull=True)
-                    & (Q(checked_state__isnull=True) | ~Q(checked_state="excused"))
-                ),
+                name="mandate_excuse_reason_if_excused",
+                condition=Q(excuse_reason__regex=r"\S")
+                | Q(checked_state__isnull=True)
+                | ~Q(checked_state="excused"),
+            ),
+            CheckConstraint(
+                name="mandate_extension_reason_if_extended",
+                condition=Q(extension_reason__regex=r"\S")
+                | Q(extended_time__isnull=True),
+            ),
+            CheckConstraint(
+                name="mandate_rejection_reason_if_rejected",
+                condition=Q(rejection_reason__regex=r"\S")
+                | Q(checked_state__isnull=True)
+                | ~Q(checked_state="rejected"),
             ),
             UniqueConstraint(
                 name="unique_category_mandate",

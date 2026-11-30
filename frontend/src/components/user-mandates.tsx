@@ -8,7 +8,6 @@ import {
   List,
   ListItem,
   Modal,
-  Textarea,
 } from "@mantine/core";
 import {
   useCreateMandate,
@@ -26,6 +25,7 @@ import { Link } from "react-router-dom";
 import GlobalConsts from "../globalconsts";
 import { useListCategoriesOnlyPayment } from "../api/hooks/categories";
 import MandateAcceptModal from "./mandate-accept-modal";
+import MandateReasonModal from "./mandate-reason-modal";
 import { useState } from "react";
 
 interface UserMandatesProps {
@@ -38,49 +38,6 @@ const getMandateGroup = (mandate: MandateSchema): MandateGroup =>
   mandate.status === "accepted" || mandate.status === "excused"
     ? "archived"
     : mandate.status;
-
-const ReasonModal: React.FC<{
-  title: string | null;
-  opened: boolean;
-  message: string;
-  confirmLabel: string;
-  onClose: () => void;
-  onConfirm: (reason: string) => void;
-}> = ({ title, opened, message, confirmLabel, onClose, onConfirm }) => {
-  const [reason, setReason] = useState("");
-  const close = () => {
-    setReason("");
-    onClose();
-  };
-  return (
-    <Modal opened={opened} onClose={close} title={title}>
-      {message}
-      <Textarea
-        mt="sm"
-        label="Reason"
-        required
-        autosize
-        minRows={2}
-        value={reason}
-        onChange={e => setReason(e.currentTarget.value)}
-      />
-      <Group justify="right" mt="md">
-        <Button variant="default" onClick={close}>
-          Cancel
-        </Button>
-        <Button
-          disabled={reason.trim() === ""}
-          onClick={() => {
-            onConfirm(reason);
-            close();
-          }}
-        >
-          {confirmLabel}
-        </Button>
-      </Group>
-    </Modal>
-  );
-};
 
 const MandateActions: React.FC<{
   mandate: MandateSchema;
@@ -114,7 +71,7 @@ const MandateActions: React.FC<{
   return (
     <>
       {modals}
-      <ReasonModal
+      <MandateReasonModal
         title={
           reasonAction === "extend"
             ? `Extend ${name}`
@@ -194,7 +151,10 @@ const RenderMandates: React.FC<{
             {lightFormat(mandate.due_at, GlobalConsts.dateFNSFormatString)}
             <br />
             {mandate.checked_state === "excused" && (
-              <>The mandate was excused by an administrator.</>
+              <>
+                The mandate was excused by an administrator. Reason:{" "}
+                {mandate.excuse_reason}
+              </>
             )}
             {mandate.checked_state === "accepted" && (
               <>
@@ -204,7 +164,7 @@ const RenderMandates: React.FC<{
                   mandate.checked_at!,
                   GlobalConsts.dateFNSFormatString,
                 )}
-                , which the user uploaded on
+                , which the user uploaded on{" "}
                 {lightFormat(
                   // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
                   mandate.fulfilled_at!,
@@ -275,7 +235,11 @@ const RenderMandates: React.FC<{
                   mandate.fulfilled_at!,
                   GlobalConsts.dateFNSFormatString,
                 )}
-                . It needs to be amended until{" "}
+                .
+                {mandate.rejection_reason && (
+                  <> Rejection reason: {mandate.rejection_reason}.</>
+                )}{" "}
+                It needs to be amended until{" "}
                 {lightFormat(
                   // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
                   mandate.grace_until!,
@@ -295,15 +259,10 @@ const RenderMandates: React.FC<{
                     mandate.extended_until,
                     GlobalConsts.dateFNSFormatString,
                   )}
-                  : the mandate does not block the account until then.
+                  : the mandate does not block the account until then. Reason:{" "}
+                  {mandate.extension_reason}
                 </>
               )}
-            {mandate.reason && (
-              <>
-                <br />
-                Reason: {mandate.reason}
-              </>
-            )}
             {mandate.allowed_actions.length > 0 && (
               <MandateActions mandate={mandate} onChanged={onChanged} />
             )}

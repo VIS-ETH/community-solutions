@@ -532,8 +532,11 @@ class Command(BaseCommand):
                     fulfilled_time=fulfilled_time,
                     checked_time=checked_time,
                     checked_state=None if not checked_time else state,
-                    reason="Test reason"
+                    excuse_reason="Test reason"
                     if checked_time and state == Mandate.CheckedState.EXCUSED
+                    else "",
+                    rejection_reason="Test rejection reason"
+                    if checked_time and state == Mandate.CheckedState.REJECTED
                     else "",
                     uploaded_transcript=e,
                 )

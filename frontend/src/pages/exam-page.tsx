@@ -81,7 +81,7 @@ import {
 import { useQuickSearchFilter } from "../components/Navbar/QuickSearch/QuickSearchFilterContext";
 import { useMarkExamChecked } from "../api/hooks/payments";
 import { useAcceptMandate, useRejectMandate } from "../api/hooks/mandates";
-import useRemoveConfirm from "../hooks/useRemoveConfirm";
+import MandateReasonModal from "../components/mandate-reason-modal";
 
 type ServerCutResponse = Record<string, CutPageSchema[]>;
 
@@ -123,7 +123,10 @@ const ExamPageContent: React.FC<ExamPageContentProps> = ({
       },
     },
   });
-  const [confirm, confirmModals] = useRemoveConfirm();
+  const [
+    rejectModalOpened,
+    { open: openRejectModal, close: closeRejectModal },
+  ] = useDisclosure(false);
   const acceptMandate = useAcceptMandate({
     mutation: {
       onSuccess(mandate) {
@@ -375,14 +378,7 @@ const ExamPageContent: React.FC<ExamPageContentProps> = ({
                     tooltip="Mark as rejected"
                     icon={<IconFileX />}
                     loading={rejectMandate.isPending}
-                    onClick={() =>
-                      confirm(
-                        "Reject this transcript? The uploader's mandate enters its grace period.",
-                        () => rejectMandate.mutate({ mandateId: mandate.id }),
-                        undefined,
-                        { label: "Reject", propsDict: { color: "red" } },
-                      )
-                    }
+                    onClick={openRejectModal}
                   />
                 )}
                 <IconButton
@@ -395,7 +391,22 @@ const ExamPageContent: React.FC<ExamPageContentProps> = ({
             )}
           </Group>
         </Flex>
-        {confirmModals}
+        {mandate && (
+          <MandateReasonModal
+            title="Reject transcript"
+            opened={rejectModalOpened}
+            message="The uploader's mandate enters its grace period. The reason is shown to the uploader."
+            confirmLabel="Reject"
+            confirmColor="red"
+            onClose={closeRejectModal}
+            onConfirm={reason =>
+              rejectMandate.mutate({
+                mandateId: mandate.id,
+                data: { reason },
+              })
+            }
+          />
+        )}
         {mandateError && (
           <Alert color="red" mb="md">
             {mandateError.message}

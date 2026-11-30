@@ -40,7 +40,9 @@ class MandateSchema(Schema):
     grants_access: bool
     grace_until: datetime | None
     extended_until: datetime | None
-    reason: str
+    excuse_reason: str
+    extension_reason: str
+    rejection_reason: str
 
     uploaded_transcript: str | None
     uploaded_transcript_display_name: str | None
@@ -96,7 +98,9 @@ def mandate_to_schema_resp(request, mandate: Mandate) -> MandateSchema:
         grants_access=mandate.grants_access(),
         grace_until=mandate.grace_until(),
         extended_until=mandate.extended_until(),
-        reason=mandate.reason,
+        excuse_reason=mandate.excuse_reason,
+        extension_reason=mandate.extension_reason,
+        rejection_reason=mandate.rejection_reason,
         uploaded_transcript=mandate.uploaded_transcript.filename
         if mandate.uploaded_transcript
         else None,
@@ -271,14 +275,18 @@ def accept_mandate(request, mandate_id: str):
     operation_id="rejectMandate",
 )
 @auth_check.require_login
-def reject_mandate(request, mandate_id: str):
+def reject_mandate(request, mandate_id: str, data: Form[ReasonSchema]):
     with transaction.atomic():
         mandate = _locked_mandate(mandate_id)
         if not auth_check.has_admin_rights_for_category(request, mandate.category):
             return response.not_allowed()
         if "reject" not in allowed_actions(request, mandate):
             return response.not_possible("Mandate is not awaiting a check")
+        reason = data.reason.strip()
+        if not reason:
+            return response.not_possible("Rejecting requires a reason")
 
+        mandate.rejection_reason = reason
         _set_checked(mandate, Mandate.CheckedState.REJECTED)
         mandate.save()
         notification_util.mandate_rejected(request.user, mandate)
@@ -310,7 +318,7 @@ def excuse_mandate(request, mandate_id: str, data: Form[ReasonSchema]):
         if not reason:
             return response.not_possible("Excusing requires a reason")
 
-        mandate.reason = reason
+        mandate.excuse_reason = reason
         _set_checked(mandate, Mandate.CheckedState.EXCUSED)
         mandate.save()
         notification_util.mandate_excused(request.user, mandate)
@@ -344,7 +352,7 @@ def extend_mandate(request, mandate_id: str, data: Form[ReasonSchema]):
             return response.not_possible("Extending requires a reason")
 
         now = timezone.now()
-        mandate.reason = reason
+        mandate.extension_reason = reason
         mandate.extended_time = now
         mandate.edited_time = now
         mandate.save()

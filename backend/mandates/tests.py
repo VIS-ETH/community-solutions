@@ -95,6 +95,7 @@ class TestMandate(ComsolTest):
                 "fulfilled_time": checked - timedelta(days=1),
                 "checked_time": checked,
                 "checked_state": Mandate.CheckedState.REJECTED,
+                "rejection_reason": "Test reason",
             }
         Mandate.objects.filter(pk=self.mandate.pk).update(**fields)
 
@@ -212,10 +213,12 @@ class TestMandateTranscript(ComsolTest):
             f"/api/mandates/{mandate.pk}/accept/", {}, status_code=status_code
         )
 
-    def reject(self, status_code=200, mandate=None):
+    def reject(self, status_code=200, mandate=None, reason="Test reason"):
         mandate = mandate or self.mandate
         return self.post(
-            f"/api/mandates/{mandate.pk}/reject/", {}, status_code=status_code
+            f"/api/mandates/{mandate.pk}/reject/",
+            {"reason": reason},
+            status_code=status_code,
         )
 
     def test_upload_fulfills(self):
@@ -337,18 +340,32 @@ class TestMandateTranscript(ComsolTest):
             self.excuse(status_code=400, reason=reason)
         self.assertIsNone(self.my_mandate()["checked_state"])
         res = self.excuse(reason=" Moved abroad ")
-        self.assertEqual(res["reason"], "Moved abroad")
+        self.assertEqual(res["excuse_reason"], "Moved abroad")
+
+    def test_reject_requires_reason(self):
+        self.upload("TestCategory")
+        for reason in ["", "  \n\t"]:
+            self.reject(status_code=400, reason=reason)
+        res = self.reject(reason=" Illegible ")
+        self.assertEqual(res["rejection_reason"], "Illegible")
+        self.assertEqual(res["excuse_reason"], "")
 
     def test_reason_constraint(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
             Mandate.objects.filter(pk=self.mandate.pk).update(
                 checked_time=timezone.now(),
                 checked_state=Mandate.CheckedState.EXCUSED,
-                reason=" ",
+                excuse_reason=" ",
             )
         with self.assertRaises(IntegrityError), transaction.atomic():
             Mandate.objects.filter(pk=self.mandate.pk).update(
                 extended_time=timezone.now()
+            )
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Mandate.objects.filter(pk=self.mandate.pk).update(
+                fulfilled_time=timezone.now(),
+                checked_time=timezone.now(),
+                checked_state=Mandate.CheckedState.REJECTED,
             )
 
     def test_notifications_reject_accept(self):
@@ -473,6 +490,7 @@ class TestMandateExamAccess(ComsolTestExamData):
             fulfilled_time=now,
             checked_time=now,
             checked_state=Mandate.CheckedState.REJECTED,
+            rejection_reason="Test reason",
         )
         self.assert_access(False)
 
@@ -488,7 +506,7 @@ class TestMandateExamAccess(ComsolTestExamData):
         Mandate.objects.update(
             fulfilled_time=None,
             checked_state=Mandate.CheckedState.EXCUSED,
-            reason="Test reason",
+            excuse_reason="Test reason",
         )
         self.assert_access(True)
 
@@ -601,7 +619,7 @@ class TestMandateManage(ComsolTest):
             self.extend(status_code=400, reason=reason)
         self.assertTrue(self.is_blocked())
         res = self.extend(reason=" Exam postponed ")
-        self.assertEqual(res["reason"], "Exam postponed")
+        self.assertEqual(res["extension_reason"], "Exam postponed")
 
     def test_extend_rejected_overdue(self):
         checked = timezone.now() - timedelta(days=20)
@@ -609,6 +627,7 @@ class TestMandateManage(ComsolTest):
             fulfilled_time=checked - timedelta(days=1),
             checked_time=checked,
             checked_state=Mandate.CheckedState.REJECTED,
+            rejection_reason="Test reason",
         )
         self.assertTrue(self.is_blocked())
         self.extend()
@@ -623,7 +642,7 @@ class TestMandateManage(ComsolTest):
             due_at=timezone.now() - timedelta(days=1),
             checked_time=timezone.now(),
             checked_state=Mandate.CheckedState.EXCUSED,
-            reason="Test reason",
+            excuse_reason="Test reason",
         )
         self.extend(status_code=400)
 

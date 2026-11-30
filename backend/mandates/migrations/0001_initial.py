@@ -53,7 +53,9 @@ class Migration(migrations.Migration):
                         null=True,
                     ),
                 ),
-                ("reason", models.TextField(blank=True, default="")),
+                ("excuse_reason", models.TextField(blank=True, default="")),
+                ("extension_reason", models.TextField(blank=True, default="")),
+                ("rejection_reason", models.TextField(blank=True, default="")),
                 (
                     "category",
                     models.ForeignKey(
@@ -128,20 +130,29 @@ class Migration(migrations.Migration):
                     ),
                     models.CheckConstraint(
                         condition=models.Q(
-                            ("reason__regex", "\\S"),
-                            models.Q(
-                                ("extended_time__isnull", True),
-                                models.Q(
-                                    ("checked_state__isnull", True),
-                                    models.Q(
-                                        ("checked_state", "excused"), _negated=True
-                                    ),
-                                    _connector="OR",
-                                ),
-                            ),
+                            ("excuse_reason__regex", "\\S"),
+                            ("checked_state__isnull", True),
+                            models.Q(("checked_state", "excused"), _negated=True),
                             _connector="OR",
                         ),
-                        name="mandate_reason_if_excused_or_extended",
+                        name="mandate_excuse_reason_if_excused",
+                    ),
+                    models.CheckConstraint(
+                        condition=models.Q(
+                            ("extension_reason__regex", "\\S"),
+                            ("extended_time__isnull", True),
+                            _connector="OR",
+                        ),
+                        name="mandate_extension_reason_if_extended",
+                    ),
+                    models.CheckConstraint(
+                        condition=models.Q(
+                            ("rejection_reason__regex", "\\S"),
+                            ("checked_state__isnull", True),
+                            models.Q(("checked_state", "rejected"), _negated=True),
+                            _connector="OR",
+                        ),
+                        name="mandate_rejection_reason_if_rejected",
                     ),
                     models.UniqueConstraint(
                         fields=("user", "category"), name="unique_category_mandate"
