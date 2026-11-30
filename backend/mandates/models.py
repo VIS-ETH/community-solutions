@@ -187,6 +187,12 @@ class Mandate(ExportModelOperationsMixin("mandate"), models.Model):
         ).values("category")
 
     @staticmethod
+    def manages_transcript(exam):
+        return Mandate.objects.filter(
+            user_id=exam.oral_transcript_uploader_id, category_id=exam.category_id
+        ).exists()
+
+    @staticmethod
     def next_due_at():
         # end of the next March 1st or October 1st, at least a day away
         now = timezone.now()

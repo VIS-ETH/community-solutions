@@ -263,12 +263,16 @@ class TestMandateTranscript(ComsolTest):
         self.assertTrue(exam.oral_transcript_checked)
         self.assertTrue(exam.public)
 
-    def test_mark_checked_leaves_mandate(self):
-        filename = self.upload("TestCategory")
-        self.post(f"/api/payment/markexamchecked/{filename}/", {})
-        res = self.my_mandate()
-        self.assertIsNone(res["checked_state"])
-        self.assertEqual(res["uploaded_transcript"], filename)
+    def test_mark_checked_refuses_mandate_transcripts(self):
+        rejected = self.upload("TestCategory")
+        self.reject()
+        current = self.upload("TestCategory")
+        for filename in [rejected, current]:
+            self.post(f"/api/payment/markexamchecked/{filename}/", {}, status_code=400)
+            res = self.get(f"/api/exam/metadata/{filename}/")
+            self.assertTrue(res["uploaderHasMandate"])
+            self.assertFalse(res["oralTranscriptChecked"])
+        self.assertEqual(self.my_mandate()["status"], "awaiting_check")
 
     def test_accept_requires_upload(self):
         self.accept(status_code=400)
@@ -308,7 +312,9 @@ class TestMandateTranscript(ComsolTest):
         self.assertIn("accept", res["mandate"]["allowed_actions"])
 
         other = self.upload("OtherCategory")
-        self.assertIsNone(self.get(f"/api/exam/metadata/{other}/")["mandate"])
+        res = self.get(f"/api/exam/metadata/{other}/")
+        self.assertIsNone(res["mandate"])
+        self.assertFalse(res["uploaderHasMandate"])
 
         admin = self.user
         self.login_as(self.nonAdminUsers[0])

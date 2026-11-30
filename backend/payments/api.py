@@ -4,6 +4,7 @@ from django.utils import timezone
 from ninja import Form, Router, Schema
 
 from answers.models import Exam
+from mandates.models import Mandate
 from myauth import auth_check
 from myauth.models import MyUser
 from payments.models import Payment
@@ -154,6 +155,8 @@ def mark_exam_checked(request, filename: str):
             return response.not_possible("Exam is not an oral transcript")
         if exam.oral_transcript_checked:
             return response.not_possible("Exam was already checked")
+        if Mandate.manages_transcript(exam):
+            return response.not_possible("Transcript belongs to a mandate")
         exam.oral_transcript_checked = True
         exam.public = True
         exam.save()

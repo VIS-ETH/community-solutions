@@ -359,7 +359,8 @@ const ExamPageContent: React.FC<ExamPageContentProps> = ({
                   />
                 ) : (
                   metaData.isOralTranscript &&
-                  !metaData.oralTranscriptChecked && (
+                  !metaData.oralTranscriptChecked &&
+                  !metaData.uploaderHasMandate && (
                     <IconButton
                       color="gray"
                       tooltip="Mark as checked"

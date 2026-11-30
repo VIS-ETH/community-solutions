@@ -20,7 +20,7 @@
 
 # Top-level
 /mise.toml
-/(docker-)?compose*.ya?ml
+/compose.yml
 /renovate.json
 /sip.yml
 /LICENSE

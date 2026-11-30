@@ -80,6 +80,7 @@ class ExamMetadataSchema(Schema):
     solutionFile: str | None
     printonlyFile: str | None
     mandate: MandateSchema | None
+    uploaderHasMandate: bool
 
 
 def make_category_exam_obj(request, exam):
@@ -175,6 +176,9 @@ def make_exam_metadata_object(request, exam):
         solutionFile=solution_file,
         printonlyFile=printonly_file,
         mandate=mandate and mandate_to_schema_resp(request, mandate),
+        uploaderHasMandate=admin_rights
+        and exam.is_oral_transcript
+        and Mandate.manages_transcript(exam),
     )
 
 
