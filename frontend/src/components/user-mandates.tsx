@@ -370,7 +370,7 @@ const UserMandatesProps: React.FC<UserMandatesProps> = userProps => {
 
   return (
     <div>
-      {error && <Alert color="red">{error as unknown as string}</Alert>}
+      {error && <Alert color="red">{error.message}</Alert>}
 
       <h3>Mandates</h3>
 
