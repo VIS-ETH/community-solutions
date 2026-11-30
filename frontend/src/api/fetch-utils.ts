@@ -47,14 +47,19 @@ const encodeScopes = (...scopes: string[]) => scopes.join(" ");
 
 const scopes = encodeScopes("profile", "openid");
 
-export function login(redirectUrl = location.pathname) {
+// Includes path, hash, search params
+function locationToPath() {
+  return location.pathname + location.search + location.hash;
+}
+
+export function login(redirectUrl?: string) {
   location.href = getAuthLoginUrl({
-    rd: redirectUrl,
+    rd: redirectUrl ?? locationToPath(),
     scope: scopes,
   });
 }
 
-export function logout(redirectUrl = location.pathname) {
+export function logout(redirectUrl?: string) {
   clearReadingPages();
   const form = document.createElement("form");
   form.method = "POST";
@@ -62,7 +67,7 @@ export function logout(redirectUrl = location.pathname) {
 
   const rdInput = document.createElement("input");
   rdInput.name = "rd";
-  rdInput.value = redirectUrl;
+  rdInput.value = redirectUrl ?? locationToPath();
   rdInput.type = "hidden";
   form.append(rdInput);
 

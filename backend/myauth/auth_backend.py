@@ -3,15 +3,19 @@ import logging
 import urllib.request
 from datetime import UTC, datetime
 from typing import Any, cast
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.http import HttpResponseRedirect, JsonResponse
 from django.http.request import HttpRequest
+from django.urls import Resolver404, resolve
 from jwcrypto.jwk import JWKSet
 from jwcrypto.jws import InvalidJWSObject, InvalidJWSOperation, InvalidJWSSignature
 from jwcrypto.jwt import JWT, JWTMissingKey
 
+from frontend import views as frontend_views
 from mandates.models import Mandate
 from myauth.models import MyUser, Profile
 from util.func_cache import cache
@@ -50,6 +54,10 @@ class NoUsernameException(Exception):
 
 
 class InvalidHomeOrganizationException(Exception):
+    pass
+
+
+class InvalidTokenTimeException(Exception):
     pass
 
 
@@ -104,19 +112,19 @@ def add_auth(request: HttpRequest):
         now = datetime.now(UTC).timestamp()
         # Validate "nbf" (Not Before) Claim if present
         if "exp" in claims and claims["exp"] < now:
-            raise PermissionDenied("Expired")
-        # Valdiate "exp" (Expiration Time) Claim if present
+            raise InvalidTokenTimeException("Expired")
+        # Validate "exp" (Expiration Time) Claim if present
         if "nbf" in claims and claims["nbf"] > now:
-            raise PermissionDenied("Not before invalid")
+            raise InvalidTokenTimeException("Not before invalid")
 
         sub = claims["sub"]
         if "preferred_username" not in claims or len(claims["preferred_username"]) == 0:
             raise NoUsernameException(claims["given_name"], claims["family_name"], sub)
         preferred_username = claims["preferred_username"]
         if preferred_username in settings.BANNED_USERS:
-            raise PermissionDenied("User is banned")
+            raise PermissionDenied("User is banned.")
         if Mandate.user_has_any_nongrace_overdue_mandates(preferred_username):
-            raise PermissionDenied("User has overdue mandates")
+            raise PermissionDenied("User has overdue mandates.")
         home_organization = claims["home_organization"]
         if (
             settings.ALLOWED_HOMEORGS
@@ -168,8 +176,27 @@ def add_auth(request: HttpRequest):
                     request.user = user
 
 
+def is_blockable_page(request: HttpRequest):
+    try:
+        match = resolve(request.path_info)
+    except Resolver404:
+        return False
+    return match.func is frontend_views.index and match.url_name != "blocked"
+
+
+def blocked_response(request: HttpRequest, reason: str):
+    path = request.path_info
+    if path.startswith("/api/") and not path.startswith("/api/auth/"):
+        return JsonResponse({"err": reason}, status=403)
+    if is_blockable_page(request):
+        return HttpResponseRedirect(f"/blocked/?{urlencode({'reason': reason})}")
+    return None
+
+
 def AuthenticationMiddleware(get_response):
-    def middleware(request):
+    def middleware(request: HttpRequest):
+        block_reason: None | str = None
+
         try:
             add_auth(request)
         except InvalidJWSSignature:
@@ -187,6 +214,9 @@ def AuthenticationMiddleware(get_response):
         except InvalidHomeOrganizationException:
             logger.warning("invalid home organization detected")
 
+        except InvalidTokenTimeException as err:
+            logger.info("invalid token time: %s", err)
+
         except NoUsernameException as err:
             logger.warning(
                 "received jwt without preferred_username set: givenName: %s, familyName: %s, sub: %s",
@@ -194,14 +224,18 @@ def AuthenticationMiddleware(get_response):
                 err.familyName,
                 err.sub,
             )
-            raise PermissionDenied("no username set") from err
+            block_reason = "No username set."
         except PermissionDenied as err:
             logger.warning("permission denied: %s", err)
+            block_reason = str(err)
         except Exception as e:
             logger.error(e, stack_info=True, exc_info=True)
 
-        response = get_response(request)
+        if block_reason is not None:
+            response = blocked_response(request, block_reason)
+            if response is not None:
+                return response
 
-        return response
+        return get_response(request)
 
     return middleware

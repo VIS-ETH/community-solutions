@@ -87,7 +87,7 @@ def encode_state(nonce: bytes, redirect_url: str):
 
 # Decode callback state into nonce and rd_url
 def decode_state(state: str):
-    parts = state.split(state_delimeter)
+    parts = state.split(state_delimeter, 1)
     if len(parts) != 2:
         raise ValueError("invalid state format")
     nonce = b64decode(bytes(parts[0], "utf-8"))
