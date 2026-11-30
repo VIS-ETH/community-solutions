@@ -55,6 +55,7 @@ class ExamMetadataSchema(Schema):
     isExpert: bool
     canView: bool
     hasAccess: bool
+    hasMandate: bool
     filename: str
     displayname: str
     category: str
@@ -151,6 +152,9 @@ def make_exam_metadata_object(request, exam):
         isExpert=is_expert,
         canView=can_view,
         hasAccess=exam.category.current_user_can_view(request),
+        hasMandate=Mandate.objects.filter(
+            user=request.user, category=exam.category
+        ).exists(),
         filename=exam.filename,
         displayname=exam.displayname,
         category=exam.category.slug,

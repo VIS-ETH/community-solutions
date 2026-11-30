@@ -425,7 +425,18 @@ const ExamPageContent: React.FC<ExamPageContentProps> = ({
           {!metaData.canView && (
             <Grid.Col span={{ md: 6, lg: 4 }}>
               <Card m="xs">
-                {metaData.needsPayment && !metaData.hasAccess ? (
+                {metaData.needsPayment &&
+                !metaData.hasAccess &&
+                metaData.hasMandate ? (
+                  <Text>
+                    Your mandate for this category no longer grants access to
+                    this exam. You can see its status on your{" "}
+                    <Anchor component={Link} to="/user/">
+                      profile
+                    </Anchor>
+                    .
+                  </Text>
+                ) : metaData.needsPayment && !metaData.hasAccess ? (
                   <Text>
                     You have to accept a mandate to upload your own transcript
                     before you can view this exam. You can do so{" "}

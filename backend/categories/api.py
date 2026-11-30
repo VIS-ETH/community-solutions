@@ -285,6 +285,7 @@ class CategoryData(Schema):
     more_exams_link: str
     pinned: bool
     attachments: list[CategoryDataAttachment]
+    has_access: bool
     user_has_mandate: bool
     mandate_due_at: datetime
 
@@ -322,6 +323,7 @@ def get_category_data(request, cat) -> CategoryData:
             ],
             key=lambda x: x["displayname"],
         ),
+        "has_access": cat.current_user_can_view(request),
         "user_has_mandate": Mandate.objects.filter(
             user=request.user, category=cat
         ).exists(),
