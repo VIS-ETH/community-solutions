@@ -450,7 +450,7 @@ class Command(BaseCommand):
             if user_id % 19 == 2:
                 continue
 
-            for category in Category.objects.all():
+            for category in Category.objects.filter(has_payments=True):
                 category_id = category.id
                 added_id = user_id + category_id
                 if added_id % 17 > 15:
@@ -484,7 +484,7 @@ class Command(BaseCommand):
                 state = None
                 match added_id % 4:
                     case 0:
-                        break
+                        checked_time = None
                     case 1:
                         state = Mandate.CheckedState.ACCEPTED
                     case 2:
