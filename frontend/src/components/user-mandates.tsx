@@ -19,7 +19,7 @@ import {
 } from "../api/hooks/mandates";
 import useRemoveConfirm from "../hooks/useRemoveConfirm";
 import { useUser } from "../auth";
-import { MandateSchema } from "../api/model";
+import { MandateSchema, MandateStatus } from "../api/model";
 import { useDisclosure } from "@mantine/hooks";
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 import { Link } from "react-router-dom";
@@ -28,49 +28,16 @@ import { useListCategoriesOnlyPayment } from "../api/hooks/categories";
 import MandateAcceptModal from "./mandate-accept-modal";
 import { useState } from "react";
 
-enum MandateStatusType {
-  OPEN_ONGOING,
-  AWAITING_CHECK,
-  OPEN_OVERDUE,
-  REJECTED_GRACE,
-  REJECTED_OVERDUE,
-  ARCHIVED,
-}
-
 interface UserMandatesProps {
   username: string;
 }
 
-// due_date and grace_until are the last days (UTC) with access
-const isPastDate = (date: string) =>
-  new Date().toISOString().slice(0, 10) > date;
+type MandateGroup = Exclude<MandateStatus, "accepted" | "excused"> | "archived";
 
-const getMandateStatusType = (mandate: MandateSchema): MandateStatusType => {
-  if (["accepted", "excused"].includes(mandate.checked_state ?? ""))
-    return MandateStatusType.ARCHIVED;
-
-  // waiting for an admin never blocks
-  if (mandate.fulfilled_at != null && mandate.checked_state == null)
-    return MandateStatusType.AWAITING_CHECK;
-
-  if (!isPastDate(mandate.due_date)) {
-    return mandate.checked_state === "rejected"
-      ? MandateStatusType.REJECTED_GRACE
-      : MandateStatusType.OPEN_ONGOING;
-  }
-
-  if (
-    mandate.checked_state === "rejected" &&
-    mandate.grace_until &&
-    !isPastDate(mandate.grace_until)
-  )
-    return MandateStatusType.REJECTED_GRACE;
-
-  if (mandate.checked_state === "rejected")
-    return MandateStatusType.REJECTED_OVERDUE;
-
-  return MandateStatusType.OPEN_OVERDUE;
-};
+const getMandateGroup = (mandate: MandateSchema): MandateGroup =>
+  mandate.status === "accepted" || mandate.status === "excused"
+    ? "archived"
+    : mandate.status;
 
 const ReasonModal: React.FC<{
   title: string | null;
@@ -129,11 +96,7 @@ const MandateActions: React.FC<{
     null,
   );
 
-  const status = getMandateStatusType(mandate);
-  const isFinal = ["accepted", "excused"].includes(mandate.checked_state ?? "");
-  const isBlocking =
-    status === MandateStatusType.OPEN_OVERDUE ||
-    status === MandateStatusType.REJECTED_OVERDUE;
+  const allowed = new Set(mandate.allowed_actions);
   const name = `${mandate.user_display_name}'s mandate for ${mandate.category_display_name}`;
 
   function onReasonConfirm(reason: string) {
@@ -170,7 +133,7 @@ const MandateActions: React.FC<{
         onConfirm={onReasonConfirm}
       />
       <Group gap="xs" mt="xs">
-        {isBlocking && (
+        {allowed.has("extend") && (
           <Button
             size="compact-sm"
             variant="light"
@@ -180,7 +143,7 @@ const MandateActions: React.FC<{
             Extend 24h
           </Button>
         )}
-        {!isFinal && (
+        {allowed.has("excuse") && (
           <Button
             size="compact-sm"
             variant="light"
@@ -191,15 +154,17 @@ const MandateActions: React.FC<{
             Excuse
           </Button>
         )}
-        <Button
-          size="compact-sm"
-          variant="light"
-          color="red"
-          loading={remove.isPending}
-          onClick={onDeleteClick}
-        >
-          Delete
-        </Button>
+        {allowed.has("delete") && (
+          <Button
+            size="compact-sm"
+            variant="light"
+            color="red"
+            loading={remove.isPending}
+            onClick={onDeleteClick}
+          >
+            Delete
+          </Button>
+        )}
       </Group>
       {error && (
         <Alert color="red" mt="xs">
@@ -225,11 +190,8 @@ const RenderMandates: React.FC<{
             </Anchor>
             : signed up for on{" "}
             {lightFormat(mandate.created_at, GlobalConsts.dateFNSFormatString)},
-            due on{" "}
-            {lightFormat(
-              mandate.due_date,
-              GlobalConsts.dateFNSFormatStringDate,
-            )}
+            due before{" "}
+            {lightFormat(mandate.due_at, GlobalConsts.dateFNSFormatString)}
             <br />
             {mandate.checked_state === "excused" && (
               <>The mandate was excused by an administrator.</>
@@ -286,26 +248,19 @@ const RenderMandates: React.FC<{
                 , which is waiting to be checked by an administrator.
               </>
             )}
-            {mandate.fulfilled_at == null &&
-              mandate.checked_state !== "excused" &&
-              (isPastDate(mandate.due_date) ? (
-                <>
-                  Mandate not fulfilled and deadline exceeded by over{" "}
-                  {differenceInCalendarDays(
-                    new Date(),
-                    parseISO(mandate.due_date),
-                  )}{" "}
-                  days!
-                </>
-              ) : (
-                <>
-                  {differenceInCalendarDays(
-                    parseISO(mandate.due_date),
-                    new Date(),
-                  )}{" "}
-                  days left to fulfill.
-                </>
-              ))}
+            {mandate.status === "overdue" && (
+              <>
+                Mandate not fulfilled and deadline exceeded by{" "}
+                {differenceInCalendarDays(new Date(), parseISO(mandate.due_at))}{" "}
+                days!
+              </>
+            )}
+            {mandate.status === "open" && (
+              <>
+                {differenceInCalendarDays(parseISO(mandate.due_at), new Date())}{" "}
+                days left to fulfill.
+              </>
+            )}
             {mandate.checked_state === "rejected" && (
               <>
                 The mandate was last rejected on{" "}
@@ -330,7 +285,9 @@ const RenderMandates: React.FC<{
               </>
             )}
             {mandate.extended_until &&
-              new Date(mandate.extended_until) > new Date() && (
+              (mandate.status === "overdue" ||
+                mandate.status === "rejected_overdue") &&
+              !mandate.blocking && (
                 <>
                   <br />
                   Extended until{" "}
@@ -347,7 +304,7 @@ const RenderMandates: React.FC<{
                 Reason: {mandate.reason}
               </>
             )}
-            {mandate.can_manage && (
+            {mandate.allowed_actions.length > 0 && (
               <MandateActions mandate={mandate} onChanged={onChanged} />
             )}
           </ListItem>
@@ -371,7 +328,7 @@ const UserMandatesProps: React.FC<UserMandatesProps> = userProps => {
   const [pendingCategory, setPendingCategory] = useState<{
     slug: string;
     displayname: string;
-    mandate_due_date: string;
+    mandate_due_at: string;
   } | null>(null);
   const {
     error: categoriesError,
@@ -403,9 +360,7 @@ const UserMandatesProps: React.FC<UserMandatesProps> = userProps => {
     throw new Error("You are not authorized to view this user's mandates.");
   }
 
-  const groupedMandates = Object.groupBy(mandates ?? [], mandate =>
-    getMandateStatusType(mandate),
-  );
+  const groupedMandates = Object.groupBy(mandates ?? [], getMandateGroup);
 
   const isMyself = userProps.username === user.user?.username;
   const takenCategories = new Set(mandates?.map(mandate => mandate.category));
@@ -460,7 +415,7 @@ const UserMandatesProps: React.FC<UserMandatesProps> = userProps => {
         onClose={() => setPendingCategory(null)}
         loading={addingMandate}
         categoryDisplayname={pendingCategory?.displayname}
-        dueDate={pendingCategory?.mandate_due_date}
+        dueAt={pendingCategory?.mandate_due_at}
         onAccept={() =>
           pendingCategory &&
           addMandate({
@@ -472,7 +427,7 @@ const UserMandatesProps: React.FC<UserMandatesProps> = userProps => {
         }
       />
 
-      {MandateStatusType.OPEN_ONGOING in groupedMandates && (
+      {groupedMandates.open && (
         <div>
           <h4>Open &amp; ongoing</h4>
           <Alert
@@ -489,13 +444,12 @@ const UserMandatesProps: React.FC<UserMandatesProps> = userProps => {
 
           <RenderMandates
             onChanged={() => void reloadMandates()}
-            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-            mandates={groupedMandates[MandateStatusType.OPEN_ONGOING]!}
+            mandates={groupedMandates.open}
           />
         </div>
       )}
 
-      {MandateStatusType.AWAITING_CHECK in groupedMandates && (
+      {groupedMandates.awaiting_check && (
         <div>
           <h4>Awaiting check</h4>
           <Alert
@@ -511,13 +465,12 @@ const UserMandatesProps: React.FC<UserMandatesProps> = userProps => {
 
           <RenderMandates
             onChanged={() => void reloadMandates()}
-            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-            mandates={groupedMandates[MandateStatusType.AWAITING_CHECK]!}
+            mandates={groupedMandates.awaiting_check}
           />
         </div>
       )}
 
-      {MandateStatusType.REJECTED_GRACE in groupedMandates && (
+      {groupedMandates.rejected && (
         <div>
           <h4>Rejected &amp; Grace period</h4>
           <Alert
@@ -533,13 +486,12 @@ const UserMandatesProps: React.FC<UserMandatesProps> = userProps => {
 
           <RenderMandates
             onChanged={() => void reloadMandates()}
-            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-            mandates={groupedMandates[MandateStatusType.REJECTED_GRACE]!}
+            mandates={groupedMandates.rejected}
           />
         </div>
       )}
 
-      {MandateStatusType.REJECTED_OVERDUE in groupedMandates && (
+      {groupedMandates.rejected_overdue && (
         <div>
           <h4>Rejected &amp; Overdue</h4>
           <Alert
@@ -556,13 +508,12 @@ const UserMandatesProps: React.FC<UserMandatesProps> = userProps => {
 
           <RenderMandates
             onChanged={() => void reloadMandates()}
-            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-            mandates={groupedMandates[MandateStatusType.REJECTED_OVERDUE]!}
+            mandates={groupedMandates.rejected_overdue}
           />
         </div>
       )}
 
-      {MandateStatusType.OPEN_OVERDUE in groupedMandates && (
+      {groupedMandates.overdue && (
         <div>
           <h4>Open &amp; Overdue</h4>
           <Alert
@@ -579,13 +530,12 @@ const UserMandatesProps: React.FC<UserMandatesProps> = userProps => {
 
           <RenderMandates
             onChanged={() => void reloadMandates()}
-            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-            mandates={groupedMandates[MandateStatusType.OPEN_OVERDUE]!}
+            mandates={groupedMandates.overdue}
           />
         </div>
       )}
 
-      {MandateStatusType.ARCHIVED in groupedMandates && (
+      {groupedMandates.archived && (
         <div>
           <h4>Archived</h4>
           <Alert
@@ -601,8 +551,7 @@ const UserMandatesProps: React.FC<UserMandatesProps> = userProps => {
 
           <RenderMandates
             onChanged={() => void reloadMandates()}
-            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-            mandates={groupedMandates[MandateStatusType.ARCHIVED]!}
+            mandates={groupedMandates.archived}
           />
         </div>
       )}

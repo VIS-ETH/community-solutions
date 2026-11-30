@@ -9,16 +9,14 @@ from django.contrib.postgres.search import (
     SearchQuery,
     SearchRank,
 )
-from django.db.models import F, Func, Q, TextField
+from django.db.models import F, Func, TextField
 from django.db.models import Value as V
 from django.db.models.functions import Concat
 from ninja import Field, Form, Router, Schema
 from pydantic import RootModel
 
 from answers.models import Answer, Comment, Exam, ExamPage
-from mandates.models import Mandate
 from myauth import auth_check
-from myauth.auth_check import has_admin_rights
 from users.api import UserSchema
 from util.schemas import ErrorSchema
 
@@ -184,11 +182,8 @@ def headline(
 
 def search_exams(
     term,
-    has_paid,
-    mandate_categories,
-    is_admin,
+    can_view,
     category_filter,
-    user_admin_categories,
     amount,
     with_category_displayname=False,
 ):
@@ -197,12 +192,6 @@ def search_exams(
     start_boundary = generate_boundary()
     end_boundary = generate_boundary()
     fragment_delimeter = generate_boundary()
-
-    can_view = Q(public=True) | Q(category__in=user_admin_categories)
-    if not has_paid:
-        can_view = can_view & (
-            Q(needs_payment=False) | Q(category__in=mandate_categories)
-        )
 
     exams = (
         Exam.objects.filter(
@@ -253,8 +242,7 @@ def search_exams(
         category_displayname=F("category__displayname"),
         category_slug=F("category__slug"),
     )
-    if not is_admin:
-        exams = exams.filter(can_view)
+    exams = exams.filter(can_view)
     if category_filter:
         # Filter by slug
         exams = exams.filter(category__slug=category_filter)
@@ -313,32 +301,14 @@ def search_exams(
     ]
 
 
-def search_answers(
-    term,
-    has_paid,
-    mandate_categories,
-    is_admin,
-    category_filter,
-    user_admin_categories,
-    amount,
-):
+def search_answers(term, can_view, category_filter, amount):
     query = SearchQuery(term)
 
     start_boundary = generate_boundary()
     end_boundary = generate_boundary()
     fragment_delimeter = generate_boundary()
 
-    answer_section_exam_can_view = Q(answer_section__exam__public=True) | Q(
-        answer_section__exam__category__in=user_admin_categories
-    )
-    if not has_paid:
-        answer_section_exam_can_view = answer_section_exam_can_view & (
-            Q(answer_section__exam__needs_payment=False)
-            | Q(answer_section__exam__category__in=mandate_categories)
-        )
-    answers = Answer.objects
-    if not is_admin:
-        answers = answers.filter(answer_section_exam_can_view)
+    answers = Answer.objects.filter(can_view)
     if category_filter:
         # Filter by slug
         answers = answers.filter(answer_section__exam__category__slug=category_filter)
@@ -389,32 +359,14 @@ def search_answers(
     ]
 
 
-def search_comments(
-    term,
-    has_paid,
-    mandate_categories,
-    is_admin,
-    category_filter,
-    user_admin_categories,
-    amount,
-):
+def search_comments(term, can_view, category_filter, amount):
     query = SearchQuery(term)
 
     start_boundary = generate_boundary()
     end_boundary = generate_boundary()
     fragment_delimeter = generate_boundary()
 
-    answer_answer_section_exam_can_view = Q(
-        answer__answer_section__exam__public=True
-    ) | Q(answer__answer_section__exam__category__in=user_admin_categories)
-    if not has_paid:
-        answer_answer_section_exam_can_view = answer_answer_section_exam_can_view & (
-            Q(answer__answer_section__exam__needs_payment=False)
-            | Q(answer__answer_section__exam__category__in=mandate_categories)
-        )
-    comments = Comment.objects
-    if not is_admin:
-        comments = comments.filter(answer_answer_section_exam_can_view)
+    comments = Comment.objects.filter(can_view)
     if category_filter:
         # Filter by slug
         comments = comments.filter(
@@ -570,20 +522,12 @@ def search(request, data: Form[SearchRequestBody]):
 
     category_filter = data.category
 
-    user = request.user
-    user_admin_categories = user.category_admin_set.values_list("id", flat=True)
-    has_paid = user.has_paid()
-    mandate_categories = Mandate.categories_with_access(user)
-    is_admin = has_admin_rights(request)
     exams_start = time.time()
     exams = (
         search_exams(
             term,
-            has_paid,
-            mandate_categories,
-            is_admin,
+            Exam.current_user_can_view_q(request),
             category_filter,
-            user_admin_categories,
             amount,
             exams_with_category_name,
         )
@@ -594,11 +538,8 @@ def search(request, data: Form[SearchRequestBody]):
     answers = (
         search_answers(
             term,
-            has_paid,
-            mandate_categories,
-            is_admin,
+            Exam.current_user_can_view_q(request, "answer_section__exam__"),
             category_filter,
-            user_admin_categories,
             amount,
         )
         if include_answers
@@ -608,11 +549,8 @@ def search(request, data: Form[SearchRequestBody]):
     comments = (
         search_comments(
             term,
-            has_paid,
-            mandate_categories,
-            is_admin,
+            Exam.current_user_can_view_q(request, "answer__answer_section__exam__"),
             category_filter,
-            user_admin_categories,
             amount,
         )
         if include_comments

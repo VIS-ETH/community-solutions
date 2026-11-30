@@ -7,6 +7,7 @@ from ninja import Field, Form, Router, Schema
 import answers.api_files as files
 from answers.models import Exam, ExamType, ExamUserSolved
 from categories.models import Category
+from mandates.api import MandateSchema, mandate_to_schema_resp
 from mandates.models import Mandate
 from myauth import auth_check
 from myauth.auth_check import has_admin_rights_for_exam, is_expert_for_exam
@@ -53,7 +54,7 @@ class ExamMetadataSchema(Schema):
     canEdit: bool
     isExpert: bool
     canView: bool
-    hasPaid: bool
+    hasAccess: bool
     filename: str
     displayname: str
     category: str
@@ -78,6 +79,7 @@ class ExamMetadataSchema(Schema):
     examFile: str | None
     solutionFile: str | None
     printonlyFile: str | None
+    mandate: MandateSchema | None
 
 
 def make_category_exam_obj(request, exam):
@@ -135,14 +137,19 @@ def make_exam_metadata_object(request, exam):
         for att in exam.attachment_set.order_by("displayname").all()
     ]
 
+    mandate = (
+        Mandate.objects.select_related("user", "category", "uploaded_transcript")
+        .filter(uploaded_transcript=exam)
+        .first()
+        if admin_rights and exam.is_oral_transcript
+        else None
+    )
+
     return ExamMetadataSchema(
         canEdit=admin_rights,
         isExpert=is_expert,
         canView=can_view,
-        hasPaid=request.user.has_paid()
-        or Mandate.categories_with_access(request.user)
-        .filter(category=exam.category)
-        .exists(),
+        hasAccess=exam.category.current_user_can_view(request),
         filename=exam.filename,
         displayname=exam.displayname,
         category=exam.category.slug,
@@ -167,6 +174,7 @@ def make_exam_metadata_object(request, exam):
         examFile=exam_file,
         solutionFile=solution_file,
         printonlyFile=printonly_file,
+        mandate=mandate and mandate_to_schema_resp(request, mandate),
     )
 
 

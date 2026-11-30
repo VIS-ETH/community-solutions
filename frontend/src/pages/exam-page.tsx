@@ -80,7 +80,7 @@ import {
 } from "@tabler/icons-react";
 import { useQuickSearchFilter } from "../components/Navbar/QuickSearch/QuickSearchFilterContext";
 import { useMarkExamChecked } from "../api/hooks/payments";
-import { useRejectMandateTranscript } from "../api/hooks/mandates";
+import { useAcceptMandate, useRejectMandate } from "../api/hooks/mandates";
 import useRemoveConfirm from "../hooks/useRemoveConfirm";
 
 type ServerCutResponse = Record<string, CutPageSchema[]>;
@@ -124,10 +124,26 @@ const ExamPageContent: React.FC<ExamPageContentProps> = ({
     },
   });
   const [confirm, confirmModals] = useRemoveConfirm();
-  const [transcriptRejected, setTranscriptRejected] = useState(false);
-  const rejectTranscript = useRejectMandateTranscript({
-    mutation: { onSuccess: () => setTranscriptRejected(true) },
+  const acceptMandate = useAcceptMandate({
+    mutation: {
+      onSuccess(mandate) {
+        mutateMetaData(metaData => ({
+          ...metaData,
+          oralTranscriptChecked: true,
+          mandate,
+        }));
+      },
+    },
   });
+  const rejectMandate = useRejectMandate({
+    mutation: {
+      onSuccess(mandate) {
+        mutateMetaData(metaData => ({ ...metaData, mandate }));
+      },
+    },
+  });
+  const mandate = metaData.mandate;
+  const mandateError = acceptMandate.error ?? rejectMandate.error;
   // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
   const user = useUser()!;
   const { mutateAsync: addCut } = useAddCut({
@@ -328,7 +344,18 @@ const ExamPageContent: React.FC<ExamPageContentProps> = ({
             )}
             {user.isCategoryAdmin && (
               <>
-                {metaData.isOralTranscript &&
+                {mandate?.allowed_actions.includes("accept") ? (
+                  <IconButton
+                    color="gray"
+                    tooltip="Mark as checked and accept the uploader's mandate"
+                    icon={<IconFileCheck />}
+                    loading={acceptMandate.isPending}
+                    onClick={() =>
+                      acceptMandate.mutate({ mandateId: mandate.id })
+                    }
+                  />
+                ) : (
+                  metaData.isOralTranscript &&
                   !metaData.oralTranscriptChecked && (
                     <IconButton
                       color="gray"
@@ -340,28 +367,24 @@ const ExamPageContent: React.FC<ExamPageContentProps> = ({
                         })
                       }
                     />
-                  )}
-                {metaData.isOralTranscript &&
-                  !metaData.oralTranscriptChecked &&
-                  !transcriptRejected && (
-                    <IconButton
-                      color="gray"
-                      tooltip="Mark as rejected"
-                      icon={<IconFileX />}
-                      loading={rejectTranscript.isPending}
-                      onClick={() =>
-                        confirm(
-                          "Reject this transcript? The uploader's mandate enters its grace period.",
-                          () =>
-                            rejectTranscript.mutate({
-                              filename: metaData.filename,
-                            }),
-                          undefined,
-                          { label: "Reject", propsDict: { color: "red" } },
-                        )
-                      }
-                    />
-                  )}
+                  )
+                )}
+                {mandate?.allowed_actions.includes("reject") && (
+                  <IconButton
+                    color="gray"
+                    tooltip="Mark as rejected"
+                    icon={<IconFileX />}
+                    loading={rejectMandate.isPending}
+                    onClick={() =>
+                      confirm(
+                        "Reject this transcript? The uploader's mandate enters its grace period.",
+                        () => rejectMandate.mutate({ mandateId: mandate.id }),
+                        undefined,
+                        { label: "Reject", propsDict: { color: "red" } },
+                      )
+                    }
+                  />
+                )}
                 <IconButton
                   color="gray"
                   icon={<IconEdit />}
@@ -373,9 +396,9 @@ const ExamPageContent: React.FC<ExamPageContentProps> = ({
           </Group>
         </Flex>
         {confirmModals}
-        {rejectTranscript.error && (
+        {mandateError && (
           <Alert color="red" mb="md">
-            {rejectTranscript.error.message}
+            {mandateError.message}
           </Alert>
         )}
         <ResumeReading {...readingPage} />
@@ -390,7 +413,7 @@ const ExamPageContent: React.FC<ExamPageContentProps> = ({
           {!metaData.canView && (
             <Grid.Col span={{ md: 6, lg: 4 }}>
               <Card m="xs">
-                {metaData.needsPayment && !metaData.hasPaid ? (
+                {metaData.needsPayment && !metaData.hasAccess ? (
                   <Text>
                     You have to accept a mandate to upload your own transcript
                     before you can view this exam. You can do so{" "}

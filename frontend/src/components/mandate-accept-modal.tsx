@@ -12,7 +12,7 @@ interface MandateAcceptModalProps {
   onAccept: () => void;
   loading?: boolean;
   categoryDisplayname?: string;
-  dueDate?: string;
+  dueAt?: string;
 }
 
 const MandateAcceptModal: React.FC<MandateAcceptModalProps> = ({
@@ -21,16 +21,16 @@ const MandateAcceptModal: React.FC<MandateAcceptModalProps> = ({
   onAccept,
   loading,
   categoryDisplayname,
-  dueDate,
+  dueAt,
 }) => {
   const daysLeft =
-    dueDate === undefined
+    dueAt === undefined
       ? undefined
-      : differenceInCalendarDays(parseISO(dueDate), new Date());
-  const formattedDueDate =
-    dueDate === undefined
+      : differenceInCalendarDays(parseISO(dueAt), new Date());
+  const formattedDueAt =
+    dueAt === undefined
       ? undefined
-      : lightFormat(parseISO(dueDate), GlobalConsts.dateFNSFormatStringDate);
+      : lightFormat(parseISO(dueAt), GlobalConsts.dateFNSFormatString);
   return (
     <Modal
       opened={opened}
@@ -48,8 +48,8 @@ const MandateAcceptModal: React.FC<MandateAcceptModalProps> = ({
           title="This mandate is due very soon"
           mb="md"
         >
-          If you accept now, you have to upload your transcript by the end of{" "}
-          <strong>{formattedDueDate}</strong>, in only {daysLeft}{" "}
+          If you accept now, you have to upload your transcript before{" "}
+          <strong>{formattedDueAt}</strong>, in only {daysLeft}{" "}
           {daysLeft === 1 ? "day" : "days"}. If your oral exam is after that,
           you most likely do not want to accept the mandate yet.
         </Alert>
@@ -64,9 +64,9 @@ const MandateAcceptModal: React.FC<MandateAcceptModalProps> = ({
       <br />
       You will have time to upload the transcript until the end of the exam
       sessions
-      {formattedDueDate && (
+      {formattedDueAt && (
         <>
-          , i.e. until the end of <strong>{formattedDueDate}</strong>
+          , i.e. before <strong>{formattedDueAt}</strong>
         </>
       )}
       .

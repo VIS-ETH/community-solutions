@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import datetime
 
 from django.conf import settings
 from django.db.models import Exists, OuterRef
@@ -95,7 +95,7 @@ class ListCategoriesOnlyPaymentResponse(Schema):
     displayname: str
     slug: str
     user_has_mandate: bool
-    mandate_due_date: date
+    mandate_due_at: datetime
     can_manage: bool
 
 
@@ -109,15 +109,16 @@ class ListCategoriesOnlyPaymentResponse(Schema):
 )
 @auth_check.require_login
 def list_categories_only_payment(request):
-    due_date = Mandate.next_due_date()
+    due_at = Mandate.next_due_at()
+    mandate_categories = set(
+        Mandate.objects.filter(user=request.user).values_list("category", flat=True)
+    )
     res = [
         {
             "displayname": cat.displayname,
             "slug": cat.slug,
-            "user_has_mandate": Mandate.user_has_mandate_category(
-                username=request.user.username, category=cat
-            ),
-            "mandate_due_date": due_date,
+            "user_has_mandate": cat.pk in mandate_categories,
+            "mandate_due_at": due_at,
             "can_manage": cat.current_user_is_admin(request),
         }
         for cat in Category.objects.filter(has_payments=True).order_by("displayname")
@@ -285,7 +286,7 @@ class CategoryData(Schema):
     pinned: bool
     attachments: list[CategoryDataAttachment]
     user_has_mandate: bool
-    mandate_due_date: date
+    mandate_due_at: datetime
 
 
 def get_category_data(request, cat) -> CategoryData:
@@ -321,10 +322,10 @@ def get_category_data(request, cat) -> CategoryData:
             ],
             key=lambda x: x["displayname"],
         ),
-        "user_has_mandate": Mandate.user_has_mandate_category(
-            username=request.user.username, category=cat
-        ),
-        "mandate_due_date": Mandate.next_due_date(),
+        "user_has_mandate": Mandate.objects.filter(
+            user=request.user, category=cat
+        ).exists(),
+        "mandate_due_at": Mandate.next_due_at(),
     }
     if auth_check.has_admin_rights_for_category(request, cat):
         res["admins"] = list(cat.admins.all().values_list("username", flat=True))

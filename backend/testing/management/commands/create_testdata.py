@@ -460,7 +460,7 @@ class Command(BaseCommand):
                 created_time = now - timedelta(
                     days=(added_id % 11) * 6
                 )  # around 2 months interval
-                due_date = created_time + timedelta(
+                due_at = created_time + timedelta(
                     days=(added_id % 13) * 2 * 3
                 )  # around 3 month interval
 
@@ -527,7 +527,7 @@ class Command(BaseCommand):
                 Mandate.objects.create(
                     user=user,
                     category=category,
-                    due_date=due_date,
+                    due_at=due_at,
                     created_time=created_time,
                     fulfilled_time=fulfilled_time,
                     checked_time=checked_time,

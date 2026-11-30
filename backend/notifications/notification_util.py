@@ -1,12 +1,10 @@
-from zoneinfo import ZoneInfo
-
 from django.contrib.auth.models import User
 from django.utils import timezone
 
 from answers.models import Answer
 from documents.models import Comment as DocumentComment
 from documents.models import Document
-from mandates.models import Mandate
+from mandates.models import TZ_ZURICH, Mandate
 from myauth.models import get_my_user
 from notifications.models import Notification, NotificationSetting, NotificationType
 
@@ -78,7 +76,8 @@ def send_feedback_notification(sender, receiver, type_, title, message, feedback
     notification.save()
 
 
-TZ_ZURICH = ZoneInfo("Europe/Zurich")
+def _format_time(time):
+    return f"{timezone.localtime(time, TZ_ZURICH):%d.%m.%Y %H:%M}"
 
 
 def _send_mandate_notification(sender, mandate: Mandate, title, message):
@@ -111,7 +110,7 @@ def mandate_rejected(sender, mandate: Mandate):
         mandate,
         "Mandate rejected",
         f"Your transcript for {mandate.category.displayname} was rejected. "
-        f"Upload a new one by {mandate.grace_until():%d.%m.%Y} to keep access.",
+        f"Upload a new one before {_format_time(mandate.grace_until())} to keep access.",
     )
 
 
@@ -131,7 +130,7 @@ def mandate_extended(sender, mandate: Mandate):
         mandate,
         "Mandate extended",
         f"Your mandate for {mandate.category.displayname} was extended until "
-        f"{timezone.localtime(mandate.extended_until(), TZ_ZURICH):%d.%m.%Y %H:%M}. "
+        f"{_format_time(mandate.extended_until())}. "
         "Upload your transcript "
         f"before then.\n\nReason: {mandate.reason}",
     )

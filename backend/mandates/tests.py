@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connection, transaction
@@ -51,12 +51,20 @@ class TestMandate(ComsolTest):
         res = self.get(f"/api/mandates/?username={self.user['username']}")
         self.assertEqual(len(res), 1)
 
-    def test_category_endpoints_show_due_date(self):
-        expected = Mandate.next_due_date().isoformat()
+    def test_category_endpoints_show_due_at(self):
+        expected = Mandate.next_due_at()
         res = self.get("/api/category/metadata/TestCategory/")
-        self.assertEqual(res["mandate_due_date"], expected)
+        self.assertEqual(datetime.fromisoformat(res["mandate_due_at"]), expected)
         res = self.get("/api/category/listonlypayment/")
-        self.assertEqual([c["mandate_due_date"] for c in res], [expected])
+        self.assertEqual(
+            [datetime.fromisoformat(c["mandate_due_at"]) for c in res], [expected]
+        )
+
+    def test_next_due_at(self):
+        due_at = Mandate.next_due_at()
+        self.assertEqual((due_at.day, due_at.hour), (2, 0))
+        self.assertIn(due_at.month, (3, 10))
+        self.assertGreater(due_at - timezone.now(), timedelta(days=1))
 
     def test_second_mandate_rejected(self):
         self.post(
@@ -65,25 +73,24 @@ class TestMandate(ComsolTest):
             status_code=400,
         )
 
-    def test_due_date_not_settable(self):
+    def test_due_at_not_settable(self):
         res = self.post(
             "/api/mandates/",
-            {"category": "TestCategory", "due_date": "2099-01-01T00:00:00Z"},
+            {"category": "TestCategory", "due_at": "2099-01-01T00:00:00Z"},
         )
-        self.assertEqual(res["due_date"], Mandate.next_due_date().isoformat())
+        self.assertEqual(datetime.fromisoformat(res["due_at"]), Mandate.next_due_at())
 
-    def set_mandate(self, due_in_days, checked_days_ago=None):
+    def set_mandate(self, due_in, checked_ago=None):
         now = timezone.now()
-        due_date = now.date() + timedelta(days=due_in_days)
         fields = {
             "created_time": now - timedelta(days=60),
-            "due_date": due_date,
+            "due_at": now + due_in,
             "fulfilled_time": None,
             "checked_time": None,
             "checked_state": None,
         }
-        if checked_days_ago is not None:
-            checked = now - timedelta(days=checked_days_ago)
+        if checked_ago is not None:
+            checked = now - checked_ago
             fields |= {
                 "fulfilled_time": checked - timedelta(days=1),
                 "checked_time": checked,
@@ -91,27 +98,38 @@ class TestMandate(ComsolTest):
             }
         Mandate.objects.filter(pk=self.mandate.pk).update(**fields)
 
-    def is_blocked(self):
-        return Mandate.user_has_any_nongrace_overdue_mandates("test")
-
-    def test_blocked_from_day_after_due_date(self):
-        self.set_mandate(due_in_days=0)
-        self.assertFalse(self.is_blocked())
-        self.set_mandate(due_in_days=-1)
-        self.assertTrue(self.is_blocked())
-
-    def test_rejected_blocked_from_day_after_grace_until(self):
-        self.set_mandate(due_in_days=-5, checked_days_ago=10)
-        self.assertFalse(self.is_blocked())
+    def assert_status(self, status, blocked):
+        # the API's status agrees with the query used by the auth middleware
+        self.assertEqual(
+            Mandate.user_has_any_nongrace_overdue_mandates("test"), blocked
+        )
         res = self.get("/api/mandates/?username=test")[0]
-        self.assertEqual(res["grace_until"], timezone.now().date().isoformat())
+        self.assertEqual(res["status"], status)
+        self.assertEqual(res["blocking"], blocked)
+        return res
 
-        self.set_mandate(due_in_days=-5, checked_days_ago=11)
-        self.assertTrue(self.is_blocked())
+    def test_blocked_after_due_at(self):
+        self.set_mandate(due_in=timedelta(minutes=1))
+        self.assert_status("open", blocked=False)
+        self.set_mandate(due_in=-timedelta(minutes=1))
+        self.assert_status("overdue", blocked=True)
 
-    def test_rejected_not_blocked_until_due_date(self):
-        self.set_mandate(due_in_days=0, checked_days_ago=20)
-        self.assertFalse(self.is_blocked())
+    def test_rejected_blocked_after_grace_until(self):
+        minute = timedelta(minutes=1)
+        self.set_mandate(
+            due_in=-timedelta(days=5), checked_ago=timedelta(days=10) - minute
+        )
+        res = self.assert_status("rejected", blocked=False)
+        self.assertGreater(datetime.fromisoformat(res["grace_until"]), timezone.now())
+
+        self.set_mandate(
+            due_in=-timedelta(days=5), checked_ago=timedelta(days=10) + minute
+        )
+        self.assert_status("rejected_overdue", blocked=True)
+
+    def test_rejected_not_blocked_until_due_at(self):
+        self.set_mandate(due_in=timedelta(minutes=1), checked_ago=timedelta(days=20))
+        self.assert_status("rejected", blocked=False)
 
 
 class TestMandateTranscript(ComsolTest):
@@ -147,7 +165,7 @@ class TestMandateTranscript(ComsolTest):
 
     def test_delete_transcript_accepted(self):
         filename = self.upload("TestCategory")
-        self.post(f"/api/payment/markexamchecked/{filename}/", {})
+        self.accept()
         after = self.assert_unchanged_after_delete(filename)
         self.assertEqual(after["checked_state"], "accepted")
 
@@ -162,8 +180,8 @@ class TestMandateTranscript(ComsolTest):
         after = self.assert_unchanged_after_delete(filename)
         self.assertTrue(after["fulfilled_at"])
         self.assertIsNone(after["checked_state"])
-        # a deleted transcript cannot be rejected
-        self.reject_transcript(filename, status_code=404)
+        # the upload still counts
+        self.assertEqual(self.reject()["checked_state"], "rejected")
 
     def upload(self, category):
         filename = self.post(
@@ -188,14 +206,16 @@ class TestMandateTranscript(ComsolTest):
             status_code=status_code,
         )
 
-    def mark_checked(self, filename, status_code=200):
+    def accept(self, status_code=200, mandate=None):
+        mandate = mandate or self.mandate
         return self.post(
-            f"/api/payment/markexamchecked/{filename}/", {}, status_code=status_code
+            f"/api/mandates/{mandate.pk}/accept/", {}, status_code=status_code
         )
 
-    def reject_transcript(self, filename, status_code=200):
+    def reject(self, status_code=200, mandate=None):
+        mandate = mandate or self.mandate
         return self.post(
-            f"/api/mandates/transcript/{filename}/reject/", {}, status_code=status_code
+            f"/api/mandates/{mandate.pk}/reject/", {}, status_code=status_code
         )
 
     def test_upload_fulfills(self):
@@ -217,7 +237,8 @@ class TestMandateTranscript(ComsolTest):
         self.assertEqual(self.my_mandate()["uploaded_transcript"], first)
 
     def test_upload_after_rejection(self):
-        self.reject_transcript(self.upload("TestCategory"))
+        self.upload("TestCategory")
+        self.reject()
         self.assertEqual(self.my_mandate()["checked_state"], "rejected")
 
         filename = self.upload("TestCategory")
@@ -226,41 +247,70 @@ class TestMandateTranscript(ComsolTest):
         self.assertIsNone(res["checked_at"])
         self.assertEqual(res["uploaded_transcript"], filename)
 
-    def test_mark_checked(self):
+    def test_accept(self):
         filename = self.upload("TestCategory")
-        self.mark_checked(filename)
+        self.assertEqual(self.my_mandate()["status"], "awaiting_check")
+        self.accept()
         res = self.my_mandate()
         self.assertEqual(res["checked_state"], "accepted")
+        self.assertEqual(res["status"], "accepted")
         self.assertTrue(res["checked_at"])
         self.assertEqual(res["uploaded_transcript"], filename)
         exam = Exam.objects.get(filename=filename)
         self.assertTrue(exam.oral_transcript_checked)
         self.assertTrue(exam.public)
 
-    def test_mark_checked_other_category(self):
+    def test_mark_checked_leaves_mandate(self):
         filename = self.upload("TestCategory")
-        other = self.upload("OtherCategory")
-        self.post(f"/api/payment/markexamchecked/{other}/", {})
+        self.post(f"/api/payment/markexamchecked/{filename}/", {})
         res = self.my_mandate()
         self.assertIsNone(res["checked_state"])
         self.assertEqual(res["uploaded_transcript"], filename)
 
+    def test_accept_requires_upload(self):
+        self.accept(status_code=400)
+        self.reject(status_code=400)
+        self.assertEqual(self.my_mandate()["allowed_actions"], ["excuse", "delete"])
+
     def test_check_transitions(self):
-        filename = self.upload("TestCategory")
-        self.reject_transcript(filename)
-        self.reject_transcript(filename, status_code=400)
-        self.mark_checked(filename)
-        self.reject_transcript(filename, status_code=400)
+        self.upload("TestCategory")
+        self.assertEqual(
+            self.my_mandate()["allowed_actions"],
+            ["accept", "reject", "excuse", "delete"],
+        )
+        self.reject()
+        self.reject(status_code=400)
+        self.assertEqual(
+            self.my_mandate()["allowed_actions"], ["accept", "excuse", "delete"]
+        )
+        self.accept()
+        self.accept(status_code=400)
+        self.reject(status_code=400)
         self.excuse(status_code=400)
         self.assertEqual(self.my_mandate()["checked_state"], "accepted")
+        self.assertEqual(self.my_mandate()["allowed_actions"], ["delete"])
 
     def test_excused_is_final(self):
         self.excuse()
-        filename = self.upload("TestCategory")
+        self.upload("TestCategory")
         self.excuse(status_code=400)
-        self.reject_transcript(filename, status_code=400)
-        self.mark_checked(filename)
+        self.reject(status_code=400)
+        self.accept(status_code=400)
         self.assertEqual(self.my_mandate()["checked_state"], "excused")
+
+    def test_exam_metadata_mandate(self):
+        filename = self.upload("TestCategory")
+        res = self.get(f"/api/exam/metadata/{filename}/")
+        self.assertEqual(res["mandate"]["id"], str(self.mandate.pk))
+        self.assertIn("accept", res["mandate"]["allowed_actions"])
+
+        other = self.upload("OtherCategory")
+        self.assertIsNone(self.get(f"/api/exam/metadata/{other}/")["mandate"])
+
+        admin = self.user
+        self.login_as(self.nonAdminUsers[0])
+        self.assertIsNone(self.get(f"/api/exam/metadata/{filename}/")["mandate"])
+        self.login_as(admin)
 
     def test_excuse_without_upload(self):
         res = self.excuse()
@@ -270,7 +320,7 @@ class TestMandateTranscript(ComsolTest):
         # excused never blocks, even when overdue
         past = timezone.now() - timedelta(days=30)
         Mandate.objects.filter(pk=self.mandate.pk).update(
-            created_time=past, due_date=past + timedelta(days=1)
+            created_time=past, due_at=past + timedelta(days=1)
         )
         self.assertFalse(
             Mandate.user_has_any_nongrace_overdue_mandates(self.user["username"])
@@ -305,14 +355,15 @@ class TestMandateTranscript(ComsolTest):
         student = self.nonAdminUsers[0]
         self.login_as(student)
         self.post("/api/mandates/", {"category": "TestCategory"})
-        filename = self.upload("TestCategory")
+        mandate = Mandate.objects.get(user__username=student["username"])
+        self.upload("TestCategory")
         self.login_as(self.adminUsers[0])
-        self.reject_transcript(filename)
+        self.reject(mandate=mandate)
 
         self.login_as(student)
-        filename = self.upload("TestCategory")
+        self.upload("TestCategory")
         self.login_as(self.adminUsers[0])
-        self.mark_checked(filename)
+        self.accept(mandate=mandate)
 
         titles = Notification.objects.filter(
             receiver__username=student["username"],
@@ -325,9 +376,9 @@ class TestMandateTranscript(ComsolTest):
 
     def test_filter_checked_state(self):
         url = f"/api/mandates/?username={self.user['username']}&checked_state="
-        filename = self.upload("TestCategory")
+        self.upload("TestCategory")
         self.assertEqual(len(self.get(url + "rejected")), 0)
-        self.reject_transcript(filename)
+        self.reject()
         self.assertEqual(len(self.get(url + "rejected")), 1)
         self.assertEqual(len(self.get(url + "accepted")), 0)
 
@@ -341,12 +392,12 @@ class TestMandateExamAccess(ComsolTestExamData):
         self.exam.save()
         self.login_as(self.nonAdminUsers[0])
 
-    def add_mandate(self, due_in_days, **fields):
+    def add_mandate(self, due_in, **fields):
         Mandate.objects.create(
             user=self.get_my_user(),
             category=self.category,
             created_time=timezone.now() - timedelta(days=30),
-            due_date=timezone.now().date() + timedelta(days=due_in_days),
+            due_at=timezone.now() + due_in,
             **fields,
         )
 
@@ -356,7 +407,7 @@ class TestMandateExamAccess(ComsolTestExamData):
 
     def assert_access(self, expected):
         metadata = self.get(f"/api/exam/metadata/{self.exam.filename}/")
-        self.assertEqual(metadata["hasPaid"], expected)
+        self.assertEqual(metadata["hasAccess"], expected)
         self.assertEqual(metadata["canView"], expected)
         self.assertEqual(metadata["examFile"] is not None, expected)
         self.assertEqual(metadata["solutionFile"] is not None, expected)
@@ -387,7 +438,7 @@ class TestMandateExamAccess(ComsolTestExamData):
         self.assert_access(False)
 
     def test_with_mandate(self):
-        self.add_mandate(due_in_days=0)
+        self.add_mandate(due_in=timedelta(minutes=5))
         self.assert_access(True)
 
     def count_list_queries(self):
@@ -412,13 +463,13 @@ class TestMandateExamAccess(ComsolTestExamData):
 
     def test_after_due_date(self):
         # awaiting check, so the overdue mandate does not block login
-        self.add_mandate(due_in_days=-1, fulfilled_time=timezone.now())
+        self.add_mandate(due_in=-timedelta(minutes=1), fulfilled_time=timezone.now())
         self.assert_access(False)
 
     def test_permanent_once_accepted_or_excused(self):
         now = timezone.now()
         self.add_mandate(
-            due_in_days=-1,
+            due_in=-timedelta(days=1),
             fulfilled_time=now - timedelta(days=1),
             checked_time=now,
             checked_state=Mandate.CheckedState.ACCEPTED,
@@ -508,7 +559,7 @@ class TestMandateManage(ComsolTest):
             user=MyUser.objects.get(username=self.student["username"]),
             category=self.category,
             created_time=now - timedelta(days=60),
-            due_date=now.date() - timedelta(days=1),
+            due_at=now - timedelta(days=1),
         )
 
     def is_blocked(self):
@@ -555,11 +606,11 @@ class TestMandateManage(ComsolTest):
 
     def test_extend_requires_blocking_mandate(self):
         Mandate.objects.filter(pk=self.mandate.pk).update(
-            due_date=timezone.now().date()
+            due_at=timezone.now() + timedelta(minutes=5)
         )
         self.extend(status_code=400)
         Mandate.objects.filter(pk=self.mandate.pk).update(
-            due_date=timezone.now().date() - timedelta(days=1),
+            due_at=timezone.now() - timedelta(days=1),
             checked_time=timezone.now(),
             checked_state=Mandate.CheckedState.EXCUSED,
             reason="Test reason",
@@ -591,8 +642,10 @@ class TestMandateManage(ComsolTest):
 
         self.category.admins.add(self.get_my_user())
         res = self.get(f"/api/mandates/?username={self.student['username']}")
-        self.assertTrue(res[0]["can_manage"])
-        self.extend()
+        self.assertEqual(res[0]["allowed_actions"], ["excuse", "extend", "delete"])
+        res = self.extend()
+        self.assertEqual(res["status"], "overdue")
+        self.assertFalse(res["blocking"])
         self.post(
             f"/api/mandates/{self.mandate.pk}/excuse/",
             {"reason": "Test reason"},
@@ -604,8 +657,8 @@ class TestMandateManage(ComsolTest):
     def test_owner_cannot_manage(self):
         # not overdue, so the owner can log in
         Mandate.objects.filter(pk=self.mandate.pk).update(
-            due_date=timezone.now().date() + timedelta(days=1)
+            due_at=timezone.now() + timedelta(days=1)
         )
         self.login_as(self.student)
         res = self.get(f"/api/mandates/?username={self.student['username']}")
-        self.assertFalse(res[0]["can_manage"])
+        self.assertEqual(res[0]["allowed_actions"], [])

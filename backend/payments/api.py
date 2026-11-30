@@ -4,10 +4,8 @@ from django.utils import timezone
 from ninja import Form, Router, Schema
 
 from answers.models import Exam
-from mandates.models import Mandate
 from myauth import auth_check
 from myauth.models import MyUser
-from notifications import notification_util
 from payments.models import Payment
 from util import response
 from util.schemas import ErrorSchema
@@ -169,30 +167,5 @@ def mark_exam_checked(request, filename: str):
             payment[0].check_time = timezone.now()
             payment[0].uploaded_transcript = exam
             payment[0].save()
-
-        mandate = (
-            Mandate.objects.select_for_update()
-            .filter(
-                user=exam.oral_transcript_uploader,
-                category=exam.category,
-                fulfilled_time__isnull=False,
-            )
-            .exclude(
-                checked_state__in=[
-                    Mandate.CheckedState.ACCEPTED,
-                    Mandate.CheckedState.EXCUSED,
-                ]
-            )
-            .first()
-        )
-
-        if mandate:
-            now = timezone.now()
-            mandate.checked_state = Mandate.CheckedState.ACCEPTED
-            mandate.checked_time = now
-            mandate.edited_time = now
-            mandate.uploaded_transcript = exam
-            mandate.save()
-            notification_util.mandate_accepted(request.user, mandate)
 
     return response.success()

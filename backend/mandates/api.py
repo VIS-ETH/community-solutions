@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import datetime
 from typing import Literal
 
 from django.contrib.auth.models import User
@@ -7,9 +7,8 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja import Form, Query, Router, Schema
 
-from answers.models import Exam
 from categories.models import Category
-from mandates.models import Mandate
+from mandates.models import Mandate, MandateStatus
 from myauth import auth_check
 from myauth.models import get_my_user
 from notifications import notification_util
@@ -17,6 +16,8 @@ from util import response
 from util.schemas import ErrorSchema
 
 router = Router(tags=["Mandates"])
+
+MandateAction = Literal["accept", "reject", "excuse", "extend", "delete"]
 
 
 class MandateSchema(Schema):
@@ -30,19 +31,22 @@ class MandateSchema(Schema):
 
     created_at: datetime
     last_edited_at: datetime
-    due_date: date
+    due_at: datetime
     fulfilled_at: datetime | None
     checked_at: datetime | None
     checked_state: Literal["accepted", "rejected", "excused"] | None
 
-    grace_until: date | None
+    status: MandateStatus
+    blocking: bool
+    grants_access: bool
+    grace_until: datetime | None
     extended_until: datetime | None
     reason: str
 
     uploaded_transcript: str | None
     uploaded_transcript_display_name: str | None
 
-    can_manage: bool
+    allowed_actions: list[MandateAction]
 
 
 class CreateMandateSchema(Schema):
@@ -59,6 +63,23 @@ class Filters(Schema):
     checked_state: Literal["accepted", "rejected", "excused"] | None = None
 
 
+def allowed_actions(request, mandate: Mandate) -> list[MandateAction]:
+    if not auth_check.has_admin_rights_for_category(request, mandate.category):
+        return []
+    status = mandate.status()
+    actions: list[MandateAction] = []
+    if status in (MandateStatus.AWAITING_CHECK, MandateStatus.REJECTED):
+        actions.append("accept")
+    if status == MandateStatus.AWAITING_CHECK:
+        actions.append("reject")
+    if status not in (MandateStatus.ACCEPTED, MandateStatus.EXCUSED):
+        actions.append("excuse")
+    if mandate.is_overdue():
+        actions.append("extend")
+    actions.append("delete")
+    return actions
+
+
 def mandate_to_schema_resp(request, mandate: Mandate) -> MandateSchema:
     return MandateSchema(
         id=str(mandate.pk),
@@ -66,12 +87,15 @@ def mandate_to_schema_resp(request, mandate: Mandate) -> MandateSchema:
         user_display_name=get_my_user(mandate.user).displayname(),
         category=mandate.category.slug,
         category_display_name=mandate.category.displayname,
-        created_at=mandate.created_time.isoformat(),
-        last_edited_at=mandate.edited_time.isoformat(),
-        due_date=mandate.due_date.isoformat(),
+        created_at=mandate.created_time,
+        last_edited_at=mandate.edited_time,
+        due_at=mandate.due_at,
         fulfilled_at=mandate.fulfilled_time,
         checked_at=mandate.checked_time,
         checked_state=mandate.checked_state or None,
+        status=mandate.status(),
+        blocking=mandate.is_blocking(),
+        grants_access=mandate.grants_access(),
         grace_until=mandate.grace_until(),
         extended_until=mandate.extended_until(),
         reason=mandate.reason,
@@ -81,7 +105,7 @@ def mandate_to_schema_resp(request, mandate: Mandate) -> MandateSchema:
         uploaded_transcript_display_name=mandate.uploaded_transcript.displayname
         if mandate.uploaded_transcript
         else None,
-        can_manage=auth_check.has_admin_rights_for_category(request, mandate.category),
+        allowed_actions=allowed_actions(request, mandate),
     )
 
 
@@ -121,7 +145,7 @@ def create_mandate(request, data: Form[CreateMandateSchema]):
     created_mandate = Mandate.objects.create(
         user=user,
         category=category,
-        due_date=Mandate.next_due_date(),
+        due_at=Mandate.next_due_at(),
     )
     mandate = Mandate.objects.select_related("user", "category").get(
         pk=created_mandate.pk
@@ -165,6 +189,22 @@ def list_mandates(request, filters: Query[Filters]):
     return [mandate_to_schema_resp(request, mandate) for mandate in mandates]
 
 
+def _locked_mandate(mandate_id: str) -> Mandate:
+    return get_object_or_404(
+        Mandate.objects.select_for_update(of=("self",)).select_related(
+            "user", "category", "uploaded_transcript"
+        ),
+        pk=mandate_id,
+    )
+
+
+def _set_checked(mandate: Mandate, state: Mandate.CheckedState):
+    now = timezone.now()
+    mandate.checked_state = state
+    mandate.checked_time = now
+    mandate.edited_time = now
+
+
 @router.delete(
     "/{mandate_id}/",
     response={
@@ -180,16 +220,71 @@ def list_mandates(request, filters: Query[Filters]):
 @auth_check.require_login
 def delete_mandate(request, mandate_id: str):
     with transaction.atomic():
-        mandate = get_object_or_404(
-            Mandate.objects.select_related("user", "category"),
-            pk=mandate_id,
-        )
-
+        mandate = _locked_mandate(mandate_id)
         if not auth_check.has_admin_rights_for_category(request, mandate.category):
             return response.not_allowed()
-
         mandate.delete()
     return 204, None
+
+
+@router.post(
+    "/{mandate_id}/accept/",
+    response={
+        200: MandateSchema,
+        400: ErrorSchema,
+        # Unauthenticated
+        401: ErrorSchema,
+        # Unauthorised
+        403: ErrorSchema,
+        404: ErrorSchema,
+    },
+    operation_id="acceptMandate",
+)
+@auth_check.require_login
+def accept_mandate(request, mandate_id: str):
+    with transaction.atomic():
+        mandate = _locked_mandate(mandate_id)
+        if not auth_check.has_admin_rights_for_category(request, mandate.category):
+            return response.not_allowed()
+        if "accept" not in allowed_actions(request, mandate):
+            return response.not_possible("Mandate has no transcript to accept")
+
+        _set_checked(mandate, Mandate.CheckedState.ACCEPTED)
+        mandate.save()
+        if exam := mandate.uploaded_transcript:
+            exam.oral_transcript_checked = True
+            exam.public = True
+            exam.save()
+        notification_util.mandate_accepted(request.user, mandate)
+    return mandate_to_schema_resp(request, mandate)
+
+
+@router.post(
+    "/{mandate_id}/reject/",
+    response={
+        200: MandateSchema,
+        400: ErrorSchema,
+        # Unauthenticated
+        401: ErrorSchema,
+        # Unauthorised
+        403: ErrorSchema,
+        404: ErrorSchema,
+    },
+    operation_id="rejectMandate",
+)
+@auth_check.require_login
+def reject_mandate(request, mandate_id: str):
+    with transaction.atomic():
+        mandate = _locked_mandate(mandate_id)
+        if not auth_check.has_admin_rights_for_category(request, mandate.category):
+            return response.not_allowed()
+        if "reject" not in allowed_actions(request, mandate):
+            return response.not_possible("Mandate is not awaiting a check")
+
+        _set_checked(mandate, Mandate.CheckedState.REJECTED)
+        mandate.save()
+        notification_util.mandate_rejected(request.user, mandate)
+    return mandate_to_schema_resp(request, mandate)
 
 
 @router.post(
@@ -208,68 +303,19 @@ def delete_mandate(request, mandate_id: str):
 @auth_check.require_login
 def excuse_mandate(request, mandate_id: str, data: Form[ReasonSchema]):
     with transaction.atomic():
-        mandate = get_object_or_404(
-            Mandate.objects.select_for_update(of=("self",)).select_related(
-                "user", "category", "uploaded_transcript"
-            ),
-            pk=mandate_id,
-        )
-
+        mandate = _locked_mandate(mandate_id)
         if not auth_check.has_admin_rights_for_category(request, mandate.category):
             return response.not_allowed()
-
-        current = mandate.checked_state
-        if current in (Mandate.CheckedState.ACCEPTED, Mandate.CheckedState.EXCUSED):
-            return response.not_possible(f"Mandate is already {current}")
+        if "excuse" not in allowed_actions(request, mandate):
+            return response.not_possible(f"Mandate is already {mandate.checked_state}")
         reason = data.reason.strip()
         if not reason:
             return response.not_possible("Excusing requires a reason")
 
-        now = timezone.now()
         mandate.reason = reason
-        mandate.checked_state = Mandate.CheckedState.EXCUSED
-        mandate.checked_time = now
-        mandate.edited_time = now
+        _set_checked(mandate, Mandate.CheckedState.EXCUSED)
         mandate.save()
         notification_util.mandate_excused(request.user, mandate)
-    return mandate_to_schema_resp(request, mandate)
-
-
-@router.post(
-    "/transcript/{filename}/reject/",
-    response={
-        200: MandateSchema,
-        400: ErrorSchema,
-        # Unauthenticated
-        401: ErrorSchema,
-        # Unauthorised
-        403: ErrorSchema,
-        404: ErrorSchema,
-    },
-    operation_id="rejectMandateTranscript",
-)
-@auth_check.require_login
-def reject_transcript(request, filename: str):
-    with transaction.atomic():
-        exam = get_object_or_404(Exam, filename=filename)
-        if not auth_check.has_admin_rights_for_exam(request, exam):
-            return response.not_allowed()
-
-        mandate = (
-            Mandate.objects.select_for_update(of=("self",))
-            .select_related("user", "category", "uploaded_transcript")
-            .filter(uploaded_transcript=exam, checked_state__isnull=True)
-            .first()
-        )
-        if mandate is None:
-            return response.not_possible("No mandate awaits a check of this transcript")
-
-        now = timezone.now()
-        mandate.checked_state = Mandate.CheckedState.REJECTED
-        mandate.checked_time = now
-        mandate.edited_time = now
-        mandate.save()
-        notification_util.mandate_rejected(request.user, mandate)
     return mandate_to_schema_resp(request, mandate)
 
 
@@ -289,18 +335,11 @@ def reject_transcript(request, filename: str):
 @auth_check.require_login
 def extend_mandate(request, mandate_id: str, data: Form[ReasonSchema]):
     with transaction.atomic():
-        mandate = get_object_or_404(
-            Mandate.objects.select_for_update(of=("self",)).select_related(
-                "user", "category", "uploaded_transcript"
-            ),
-            pk=mandate_id,
-        )
-
+        mandate = _locked_mandate(mandate_id)
         if not auth_check.has_admin_rights_for_category(request, mandate.category):
             return response.not_allowed()
-
         # granting again restarts the period
-        if not Mandate.objects.filter(Mandate.overdue_q(), pk=mandate.pk).exists():
+        if "extend" not in allowed_actions(request, mandate):
             return response.not_possible("Mandate is not overdue")
         reason = data.reason.strip()
         if not reason:

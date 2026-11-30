@@ -138,7 +138,7 @@ const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
         opened={showMandateAcceptModal}
         onClose={closeMandateAcceptModal}
         loading={creatingMandate}
-        dueDate={metadata.mandate_due_date}
+        dueAt={metadata.mandate_due_at}
         onAccept={() => runCreateMandate({ data: { category: metadata.slug } })}
       />
       {modals}
