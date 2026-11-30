@@ -97,7 +97,7 @@ const MandateActions: React.FC<{
   );
 
   const allowed = new Set(mandate.allowed_actions);
-  const name = `${mandate.user_display_name}'s mandate for ${mandate.category_display_name}`;
+  const name = `${mandate.user.display_name}'s mandate for ${mandate.category_display_name}`;
 
   function onReasonConfirm(reason: string) {
     if (reasonAction === "extend")

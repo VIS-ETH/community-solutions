@@ -10,8 +10,8 @@ from ninja import Form, Query, Router, Schema
 from categories.models import Category
 from mandates.models import Mandate, MandateStatus
 from myauth import auth_check
-from myauth.models import get_my_user
 from notifications import notification_util
+from users.api import UserSchema
 from util import response
 from util.schemas import ErrorSchema
 
@@ -23,8 +23,7 @@ MandateAction = Literal["accept", "reject", "excuse", "extend", "delete"]
 class MandateSchema(Schema):
     id: str
 
-    user: str
-    user_display_name: str
+    user: UserSchema
 
     category: str
     category_display_name: str
@@ -83,8 +82,7 @@ def allowed_actions(request, mandate: Mandate) -> list[MandateAction]:
 def mandate_to_schema_resp(request, mandate: Mandate) -> MandateSchema:
     return MandateSchema(
         id=str(mandate.pk),
-        user=mandate.user.username,
-        user_display_name=get_my_user(mandate.user).displayname(),
+        user=mandate.user,
         category=mandate.category.slug,
         category_display_name=mandate.category.displayname,
         created_at=mandate.created_time,
