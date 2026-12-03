@@ -173,7 +173,7 @@ requires-dist = [
     { name = "opentelemetry-sdk", specifier = "==1.36.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.4" },
     { name = "pypdfium2", specifier = ">=5.5.0" },
-    { name = "pyroscope-io", marker = "sys_platform != 'win32'", specifier = "==0.8.16" },
+    { name = "pyroscope-io", marker = "sys_platform != 'win32'", specifier = "==2.0.0" },
     { name = "pyroscope-otel", marker = "sys_platform != 'win32'", specifier = "==0.4.1" },
     { name = "pyyaml", specifier = "==6.0.4" },
     { name = "requests", specifier = "==2.25.1" },
@@ -914,16 +914,22 @@ wheels = [
 
 [[package]]
 name = "pyroscope-io"
-version = "0.8.16"
+version = "2.0.0"
 source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "cffi" },
-]
+sdist = { url = "https://files.pythonhosted.org/packages/6a/2a/0ab456dba160604a1b04e09594cb205c54d024f9043bfd3c49dd82dcb477/pyroscope_io-2.0.0.tar.gz", hash = "sha256:5e117af899059df443ddebceee75b5b18a231087647710d369ea379eb3fae064", size = 606487, upload-time = "2026-12-02T19:47:30.238Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a8/50/607b38b120ba8adad954119ba512c53590c793f0cf7f009ba6549e4e1d77/pyroscope_io-0.8.16-py2.py3-none-macosx_11_0_arm64.whl", hash = "sha256:e07edcfd59f5bdce42948b92c9b118c824edbd551730305f095a6b9af401a9e8", size = 3138869, upload-time = "2026-01-22T06:23:24.664Z" },
-    { url = "https://files.pythonhosted.org/packages/5e/c1/90fc335f2224da86d49016ebe15fb4f709c7b8853d4b5beced5a052d9ea3/pyroscope_io-0.8.16-py2.py3-none-macosx_11_0_x86_64.whl", hash = "sha256:dc98355e27c0b7b61f27066500fe1045b70e9459bb8b9a3082bc4755cb6392b6", size = 3375865, upload-time = "2026-01-22T06:23:27.736Z" },
-    { url = "https://files.pythonhosted.org/packages/39/7a/261f53ede16b7db19984ec80480572b8e9aa3be0ffc82f62650c4b9ca7d6/pyroscope_io-0.8.16-py2.py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:86f0f047554ff62bd92c3e5a26bc2809ccd467d11fbacb9fef898ba299dbda59", size = 3236172, upload-time = "2026-01-22T06:23:29.107Z" },
-    { url = "https://files.pythonhosted.org/packages/eb/8f/88d792e9cacd6ff3bd9a50100586ddc665e02a917662c17d30931f778542/pyroscope_io-0.8.16-py2.py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:6b91ce5b240f8de756c16a17022ca8e25ef8a4eed461c7d074b8a0841cf7b445", size = 3485288, upload-time = "2026-01-22T06:23:32Z" },
+    { url = "https://files.pythonhosted.org/packages/b5/96/71480be5a4a1eb605e01f20b452a6d586c30682c9bcd6ed6bace9a5eaff5/pyroscope_io-2.0.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:890b289c85d04fffc66e6ac7dd8f74ffa1caeb2977f566f76f773e521524501f", size = 2137815, upload-time = "2026-12-02T19:47:13.078Z" },
+    { url = "https://files.pythonhosted.org/packages/cb/33/7d86679f14938be6350781ac5e42c3908b27377a419fe134b46c0b1e17be/pyroscope_io-2.0.0-cp314-cp314-macosx_11_0_x86_64.whl", hash = "sha256:e7d14205416253a02c4c9bcce23a116a070289554083c9d9d7495ea82258ae86", size = 2209493, upload-time = "2026-12-02T19:47:14.533Z" },
+    { url = "https://files.pythonhosted.org/packages/d8/fa/1079a375258dd0c2473c6d0c51604fd4c38d8f512d088301eebad61b4dc0/pyroscope_io-2.0.0-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:40d62e84efe2e4891cc1489d544cdf4d1442479942ce952bb6e2ee982a97986b", size = 5503153, upload-time = "2026-12-02T19:47:16.308Z" },
+    { url = "https://files.pythonhosted.org/packages/4a/d0/c75beb2c10fe4d966c03e17072154b2a9f00a1386968523cb081115e9721/pyroscope_io-2.0.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:c90b06830693f9609c6e732b972a7eb33f2a00cd2e644d26c2412abf5db34e46", size = 5042018, upload-time = "2026-12-02T19:47:17.858Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/c9/e4d7e5584b2c3a95c6b55b4dc2fc26a1d17f33681edc3f3f7903b1840445/pyroscope_io-2.0.0-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:93845301be513e563158767eebf1aab431fb48ce8d044e9c038dd9b5687d6eaf", size = 5377842, upload-time = "2026-12-02T19:47:19.335Z" },
+    { url = "https://files.pythonhosted.org/packages/88/f9/293ee214abfc1ed4b56bb91efea66d44053b60393aed479f8594dfae5c3f/pyroscope_io-2.0.0-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:bc91785abcc23aad3a403994327464d76ac72425618365d17dac6e75f2ff7f91", size = 5131978, upload-time = "2026-12-02T19:47:20.65Z" },
+    { url = "https://files.pythonhosted.org/packages/41/a2/c2e81f3dad3a93c56b2aed124cd43b934ceb65fbf1627bea244121907365/pyroscope_io-2.0.0-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:cb082782006e8f457a12a0321e7959d9b93882125a9a9f61a6c029abd19729e4", size = 2131293, upload-time = "2026-12-02T19:47:22.013Z" },
+    { url = "https://files.pythonhosted.org/packages/7e/c7/76f9c6eaac4eb99354d91d0c67b3360269f49e5fa39fd927c0be927ad019/pyroscope_io-2.0.0-cp315-cp315-macosx_11_0_x86_64.whl", hash = "sha256:65faaf4eabdbdc95a3f854923346f2e657550acc25be20ae9141960bcadc2b16", size = 2204780, upload-time = "2026-12-02T19:47:23.175Z" },
+    { url = "https://files.pythonhosted.org/packages/44/ae/ec38328c87898418799780a80ce9eaa6c161b813f1b390c26605908eb84d/pyroscope_io-2.0.0-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:8d0e7b398e72bafc9e663c0f0c06946fc760588895be27c1f71b8fe12ed3637e", size = 5512733, upload-time = "2026-12-02T19:47:24.55Z" },
+    { url = "https://files.pythonhosted.org/packages/c5/b7/95fb000ca7ffa8678913af9246878ba56bd40abae8a9c4ff0d736ad1bbb1/pyroscope_io-2.0.0-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:876c826fcd0de7375c3aae991d4f381370ddea8d0d46572a871cdbc143669174", size = 5047919, upload-time = "2026-12-02T19:47:25.873Z" },
+    { url = "https://files.pythonhosted.org/packages/85/d4/522dbba94a3d126f8043fbf8623607a30d832f0f49b8cc53276bb1e6a959/pyroscope_io-2.0.0-cp315-cp315-musllinux_1_2_aarch64.whl", hash = "sha256:39bc5b165f4272dd1a19f46d8b8ac4a3656b8f757707b48f3a683b90a6e58495", size = 5377591, upload-time = "2026-12-02T19:47:27.68Z" },
+    { url = "https://files.pythonhosted.org/packages/16/21/3231d7389097f0a436017bbdab17a1fba3c30725877a751a63ed9b535493/pyroscope_io-2.0.0-cp315-cp315-musllinux_1_2_x86_64.whl", hash = "sha256:936e7890e88a614cdf88de63f7c686175835318217925fc17489897a082df7a7", size = 5132753, upload-time = "2026-12-02T19:47:28.987Z" },
 ]
 
 [[package]]
