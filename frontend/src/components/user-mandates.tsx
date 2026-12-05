@@ -418,8 +418,7 @@ const UserMandatesProps: React.FC<UserMandatesProps> = userProps => {
             mb="md"
           >
             The user has uploaded a transcript for these mandates, which an
-            administrator still needs to check. Waiting for the check never
-            blocks the user&apos;s account, even after the due date.
+            administrator still needs to check.
           </Alert>
 
           <RenderMandates

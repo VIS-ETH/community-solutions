@@ -305,13 +305,17 @@ const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
                   !metadata.user_has_mandate && (
                     <Grid.Col span="auto">
                       <Alert color="gray" icon={<IconInfoCircle />}>
-                        As oral exams are crowdsourced, more so than other types
-                        of exams, they require active contribution to Community
-                        Solutions. You must explicitly agree to these terms
-                        before continuing.{" "}
-                        <Button ms="md" onClick={openMandateAcceptModal}>
-                          Accept terms
-                        </Button>
+                        <Group gap="md">
+                          <Box flex="1 1 20rem">
+                            As oral exams are crowdsourced, more so than other
+                            types of exams, they require active contribution to
+                            Community Solutions. You must explicitly agree to
+                            these terms before continuing.
+                          </Box>
+                          <Button onClick={openMandateAcceptModal}>
+                            Accept terms
+                          </Button>
+                        </Group>
                       </Alert>
                     </Grid.Col>
                   )}
