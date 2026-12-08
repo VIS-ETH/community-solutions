@@ -4,6 +4,7 @@ import {
   Badge,
   MantineProvider,
   Box,
+  Flex,
   Text,
   Affix,
   rem,
@@ -75,6 +76,7 @@ const ChangelogPage = lazy(() => import("./pages/changelog-page"));
 const CategoryPage = lazy(() => import("./pages/category-page"));
 const LoginPage = lazy(() => import("./pages/login-page"));
 const NotFoundPage = lazy(() => import("./pages/not-found-page"));
+const BlockedPage = lazy(() => import("./pages/blocked-page"));
 
 /**
  * To be used as a wrapper for <Route>s at the top level, and adds Faro
@@ -373,90 +375,104 @@ const App: React.FC = () => {
                 setFilter: setQuickSearchFilter,
               }}
             >
-              <div>
-                <TopHeader
+              <Flex direction="column" mih="100dvh">
+                <Box flex={1}>
+                  <TopHeader
+                    logo={data.logo ?? defaultConfigOptions.logo}
+                    size="xl"
+                    orgHomepage={
+                      /** Keep this '/' for backwards compatibility, until all fachvereine add hompage links to vseth static config
+                       * Once all fachvereine added that config, oen should change it to default
+                       */
+                      data.homepage ?? "/"
+                    }
+                    organizationNav={
+                      data.externalNav ?? defaultConfigOptions.externalNav
+                    }
+                    selectedLanguage={"en"}
+                    onLanguageSelect={() => {}}
+                  />
+                  <BottomHeader
+                    lang={"en"}
+                    appNav={bottomHeaderNav}
+                    title={"Community Solutions"}
+                    size="xl"
+                  />
+                  <MobileHeader
+                    signet={data.signet ?? defaultConfigOptions.signet}
+                    selectedLanguage={"en"}
+                    appNav={bottomHeaderNav}
+                    title={"Community Solutions"}
+                  />
+                  <AnnouncementHeader />
+                  <Box component="main" mt="2em">
+                    <Suspense
+                      fallback={
+                        <Center>
+                          <Loader />
+                        </Center>
+                      }
+                    >
+                      <TelemetryRoutes>
+                        <Route path="*" element={<NotFoundPage />} />
+                        <Route path="/login" element={<LoginPage />} />
+                        <Route path="/blocked" element={<BlockedPage />} />
+                        <Route element={<AuthenticatedRoutes />}>
+                          <Route path="/" element={<HomePage />} />
+                          <Route
+                            path="/uploadpdf"
+                            element={<UploadPdfPage />}
+                          />
+                          <Route
+                            path="/submittranscript"
+                            element={<UploadTranscriptPage />}
+                          />
+                          <Route path="/faq" element={<FAQ />} />
+                          <Route
+                            path="/changelog"
+                            element={<ChangelogPage />}
+                          />
+                          <Route path="/feedback" element={<FeedbackPage />} />
+                          <Route
+                            path="/category/:slug/*"
+                            element={<CategoryPage />}
+                          />
+                          <Route
+                            path="/user/:author/document/:slug"
+                            element={<DocumentPage />}
+                          />
+                          <Route
+                            path="/exams/:filename/*"
+                            element={<ExamPage />}
+                          />
+                          <Route
+                            path="/user/:username"
+                            element={<UserPage />}
+                          />
+                          <Route path="/user/" element={<UserPage />} />
+                          <Route path="/search/" element={<SearchPage />} />
+                          <Route path="/scoreboard" element={<Scoreboard />} />
+                          <Route path="/modqueue" element={<ModQueue />} />
+                          <Route path="/flagged" element={<FlaggedContent />} />
+                        </Route>
+                      </TelemetryRoutes>
+                    </Suspense>
+                  </Box>
+                </Box>
+                <Footer
                   logo={data.logo ?? defaultConfigOptions.logo}
-                  size="xl"
+                  disclaimer={
+                    data.disclaimer ?? defaultConfigOptions.disclaimer
+                  }
+                  privacy={data.privacy ?? defaultConfigOptions.privacy}
                   orgHomepage={
                     /** Keep this '/' for backwards compatibility, until all fachvereine add hompage links to vseth static config
                      * Once all fachvereine added that config, oen should change it to default
                      */
                     data.homepage ?? "/"
                   }
-                  organizationNav={
-                    data.externalNav ?? defaultConfigOptions.externalNav
-                  }
-                  selectedLanguage={"en"}
-                  onLanguageSelect={() => {}}
                 />
-                <BottomHeader
-                  lang={"en"}
-                  appNav={bottomHeaderNav}
-                  title={"Community Solutions"}
-                  size="xl"
-                />
-                <MobileHeader
-                  signet={data.signet ?? defaultConfigOptions.signet}
-                  selectedLanguage={"en"}
-                  appNav={bottomHeaderNav}
-                  title={"Community Solutions"}
-                />
-                <AnnouncementHeader />
-                <Box component="main" mt="2em">
-                  <Suspense
-                    fallback={
-                      <Center>
-                        <Loader />
-                      </Center>
-                    }
-                  >
-                    <TelemetryRoutes>
-                      <Route path="*" element={<NotFoundPage />} />
-                      <Route path="/login" element={<LoginPage />} />
-                      <Route element={<AuthenticatedRoutes />}>
-                        <Route path="/" element={<HomePage />} />
-                        <Route path="/uploadpdf" element={<UploadPdfPage />} />
-                        <Route
-                          path="/submittranscript"
-                          element={<UploadTranscriptPage />}
-                        />
-                        <Route path="/faq" element={<FAQ />} />
-                        <Route path="/changelog" element={<ChangelogPage />} />
-                        <Route path="/feedback" element={<FeedbackPage />} />
-                        <Route
-                          path="/category/:slug/*"
-                          element={<CategoryPage />}
-                        />
-                        <Route
-                          path="/user/:author/document/:slug"
-                          element={<DocumentPage />}
-                        />
-                        <Route
-                          path="/exams/:filename/*"
-                          element={<ExamPage />}
-                        />
-                        <Route path="/user/:username" element={<UserPage />} />
-                        <Route path="/user/" element={<UserPage />} />
-                        <Route path="/search/" element={<SearchPage />} />
-                        <Route path="/scoreboard" element={<Scoreboard />} />
-                        <Route path="/modqueue" element={<ModQueue />} />
-                        <Route path="/flagged" element={<FlaggedContent />} />
-                      </Route>
-                    </TelemetryRoutes>
-                  </Suspense>
-                </Box>
-              </div>
-              <Footer
-                logo={data.logo ?? defaultConfigOptions.logo}
-                disclaimer={data.disclaimer ?? defaultConfigOptions.disclaimer}
-                privacy={data.privacy ?? defaultConfigOptions.privacy}
-                orgHomepage={
-                  /** Keep this '/' for backwards compatibility, until all fachvereine add hompage links to vseth static config
-                   * Once all fachvereine added that config, oen should change it to default
-                   */
-                  data.homepage ?? "/"
-                }
-              />
+              </Flex>
             </QuickSearchFilterContext>
           </SetUserContext>
         </UserContext>

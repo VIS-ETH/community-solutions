@@ -26,12 +26,12 @@ import {
 import { UserContext, useUser } from "../auth";
 import CategoryMetaDataEditor from "../components/category-metadata-editor";
 import ExamList from "../components/exam-list";
+import MandateAcceptModal from "../components/mandate-accept-modal";
 import LoadingOverlay from "../components/loading-overlay";
 import DocumentList from "../components/document-list";
 import useRemoveConfirm from "../hooks/useRemoveConfirm";
 import useTitle from "../hooks/useTitle";
 import { getMetaCategoriesForCategory } from "../utils/category-utils";
-import serverData from "../utils/server-data";
 import {
   IconChevronRight,
   IconEdit,
@@ -44,6 +44,8 @@ import {
 import { useQuickSearchFilter } from "../components/Navbar/QuickSearch/QuickSearchFilterContext";
 import { UploadPdfForm } from "../components/upload-pdf-card";
 import { UploadTranscriptForm } from "../components/upload-transcript-card.js";
+import { useDisclosure } from "@mantine/hooks";
+import { useCreateMandate } from "../api/hooks/mandates";
 import {
   getGetCategoryMetadataQueryKey,
   getListCategoryExamsQueryKey,
@@ -56,11 +58,11 @@ import { useQueryClient } from "@tanstack/react-query";
 
 interface CategoryPageContentProps {
   onMetaDataChange: (newMetaData: CategoryData) => void;
-  metaData: CategoryData;
+  metadata: CategoryData;
 }
 const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
   onMetaDataChange,
-  metaData,
+  metadata: metadata,
 }) => {
   const { data, isPending: loading, refetch: run } = useListMetaCategories();
   const navigate = useNavigate();
@@ -71,10 +73,10 @@ const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
         void navigate("/");
         // Remove caches
         queryClient.removeQueries({
-          queryKey: getGetCategoryMetadataQueryKey(metaData.slug),
+          queryKey: getGetCategoryMetadataQueryKey(metadata.slug),
         });
         queryClient.removeQueries({
-          queryKey: getListCategoryExamsQueryKey(metaData.slug),
+          queryKey: getListCategoryExamsQueryKey(metadata.slug),
         });
         // Invalidate caches for all category listings (e.g. quicksearch box)
         void queryClient.invalidateQueries({
@@ -88,15 +90,15 @@ const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
   const onRemove = useCallback(
     () =>
       removeConfirm(
-        `Do you really want to remove the category "${metaData.displayname}"?`,
-        () => remove({ data: { slug: metaData.slug } }),
+        `Do you really want to remove the category "${metadata.displayname}"?`,
+        () => remove({ data: { slug: metadata.slug } }),
       ),
-    [removeConfirm, remove, metaData],
+    [removeConfirm, remove, metadata],
   );
   const offeredIn = useMemo(
     () =>
-      data ? getMetaCategoriesForCategory(data, metaData.slug) : undefined,
-    [data, metaData],
+      data ? getMetaCategoriesForCategory(data, metadata.slug) : undefined,
+    [data, metadata],
   );
   // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
   const user = useUser()!;
@@ -110,9 +112,35 @@ const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
   const [showUploadModal, setShowUploadModal] = useState<
     false | "exam" | "transcript"
   >(false);
+  const [
+    showMandateAcceptModal,
+    { open: openMandateAcceptModal, close: closeMandateAcceptModal },
+  ] = useDisclosure(false);
+  const { isPending: creatingMandate, mutate: runCreateMandate } =
+    useCreateMandate({
+      mutation: {
+        onSuccess() {
+          closeMandateAcceptModal();
+          // hides the banner and unlocks the paid exams
+          void queryClient.invalidateQueries({
+            queryKey: getGetCategoryMetadataQueryKey(metadata.slug),
+          });
+          void queryClient.invalidateQueries({
+            queryKey: getListCategoryExamsQueryKey(metadata.slug),
+          });
+        },
+      },
+    });
 
   return (
     <>
+      <MandateAcceptModal
+        opened={showMandateAcceptModal}
+        onClose={closeMandateAcceptModal}
+        loading={creatingMandate}
+        dueAt={metadata.mandate_due_at}
+        onAccept={() => runCreateMandate({ data: { category: metadata.slug } })}
+      />
       {modals}
       <Breadcrumbs separator={<IconChevronRight />}>
         <Anchor tt="uppercase" size="xs" component={Link} to="/">
@@ -122,9 +150,9 @@ const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
           tt="uppercase"
           size="xs"
           component={Link}
-          to={`/category/${metaData.slug}`}
+          to={`/category/${metadata.slug}`}
         >
-          {metaData.displayname}
+          {metadata.displayname}
         </Anchor>
       </Breadcrumbs>
       <Routes>
@@ -140,7 +168,7 @@ const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
                   close={() => {
                     void navigate("./..");
                   }}
-                  currentMetaData={metaData}
+                  currentMetaData={metadata}
                   offeredIn={offeredIn.flatMap(b =>
                     b.meta2.map(d => [b.displayname, d.displayname] as const),
                   )}
@@ -159,9 +187,9 @@ const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
                 mb="sm"
               >
                 <Title order={1} my="md">
-                  {metaData.displayname}
+                  {metadata.displayname}
                 </Title>
-                {!user.isCategoryAdmin && metaData.has_payments && (
+                {!user.isCategoryAdmin && metadata.has_payments && (
                   <Button
                     leftSection={<IconUpload />}
                     onClick={() => {
@@ -173,7 +201,7 @@ const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
                 )}
                 {user.isCategoryAdmin && (
                   <Group>
-                    {metaData.has_payments && (
+                    {metadata.has_payments && (
                       <Button
                         leftSection={<IconUpload />}
                         onClick={() => {
@@ -201,7 +229,7 @@ const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
                     <Button
                       color="red"
                       loading={removeLoading}
-                      disabled={metaData.slug === "default"}
+                      disabled={metadata.slug === "default"}
                       leftSection={<IconTrash />}
                       onClick={onRemove}
                     >
@@ -212,20 +240,20 @@ const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
               </Flex>
 
               <Grid mb="xs">
-                {metaData.semester && (
+                {metadata.semester && (
                   <Grid.Col span="content">
-                    Semester: <Badge>{metaData.semester}</Badge>
+                    Semester: <Badge>{metadata.semester}</Badge>
                   </Grid.Col>
                 )}
-                {metaData.form && (
+                {metadata.form && (
                   <Grid.Col span="content">
-                    Form: <Badge>{metaData.form}</Badge>
+                    Form: <Badge>{metadata.form}</Badge>
                   </Grid.Col>
                 )}
-                {metaData.more_exams_link && (
+                {metadata.more_exams_link && (
                   <Grid.Col span="content">
                     <Anchor
-                      href={metaData.more_exams_link}
+                      href={metadata.more_exams_link}
                       target="_blank"
                       rel="noopener noreferrer"
                       c="blue"
@@ -234,8 +262,8 @@ const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
                     </Anchor>
                   </Grid.Col>
                 )}
-                {metaData.remark && (
-                  <Grid.Col>Remark: {metaData.remark}</Grid.Col>
+                {metadata.remark && (
+                  <Grid.Col>Remark: {metadata.remark}</Grid.Col>
                 )}
               </Grid>
               {(offeredIn === undefined || offeredIn.length > 0) && (
@@ -260,7 +288,7 @@ const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
               )}
               <Grid my="sm">
                 {user.user?.username &&
-                  metaData.experts.includes(user.user.username) && (
+                  metadata.experts.includes(user.user.username) && (
                     <Grid.Col span="auto">
                       <Alert
                         color="yellow"
@@ -272,23 +300,26 @@ const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
                       </Alert>
                     </Grid.Col>
                   )}
-                {metaData.has_payments && (
-                  <Grid.Col span="auto">
-                    <Alert color="gray" icon={<IconInfoCircle />}>
-                      You have to pay a deposit in order to see oral exams.
-                      {serverData.unlock_deposit_notice ? (
-                        <>
-                          <br />
-                          {serverData.unlock_deposit_notice}
-                        </>
-                      ) : null}
-                      <br />
-                      After submitting a report of your own oral exam you can
-                      get your deposit back.
-                    </Alert>
-                  </Grid.Col>
-                )}
-                {metaData.catadmin && (
+                {metadata.has_payments &&
+                  !metadata.has_access &&
+                  !metadata.user_has_mandate && (
+                    <Grid.Col span="auto">
+                      <Alert color="gray" icon={<IconInfoCircle />}>
+                        <Group gap="md">
+                          <Box flex="1 1 20rem">
+                            As oral exams are crowdsourced, more so than other
+                            types of exams, they require active contribution to
+                            Community Solutions. You must explicitly agree to
+                            these terms before continuing.
+                          </Box>
+                          <Button onClick={openMandateAcceptModal}>
+                            Accept terms
+                          </Button>
+                        </Group>
+                      </Alert>
+                    </Grid.Col>
+                  )}
+                {metadata.catadmin && (
                   <Grid.Col span="auto">
                     <Alert
                       variant="light"
@@ -302,17 +333,17 @@ const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
                   </Grid.Col>
                 )}
               </Grid>
-              <ExamList metaData={metaData} />
+              <ExamList metaData={metadata} />
 
-              <DocumentList slug={metaData.slug} />
+              <DocumentList slug={metadata.slug} />
 
-              {metaData.attachments.length > 0 && (
+              {metadata.attachments.length > 0 && (
                 <>
                   <Title order={2} mt="xl" mb="lg">
                     Attachments
                   </Title>
                   <List>
-                    {metaData.attachments.map(att => (
+                    {metadata.attachments.map(att => (
                       <List.Item key={att.filename}>
                         <Anchor
                           href={`/api/filestore/get/${att.filename}/`}
@@ -327,7 +358,7 @@ const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
                   </List>
                 </>
               )}
-              {(user.isCategoryAdmin || metaData.has_payments) && (
+              {(user.isCategoryAdmin || metadata.has_payments) && (
                 <Modal
                   opened={showUploadModal !== false}
                   onClose={() => {
@@ -340,10 +371,10 @@ const CategoryPageContent: React.FC<CategoryPageContentProps> = ({
                   }
                 >
                   {showUploadModal === "exam" && (
-                    <UploadPdfForm category={metaData.slug} />
+                    <UploadPdfForm category={metadata.slug} />
                   )}
                   {showUploadModal === "transcript" && (
-                    <UploadTranscriptForm category={metaData.slug} />
+                    <UploadTranscriptForm category={metadata.slug} />
                   )}
                 </Modal>
               )}
@@ -396,7 +427,7 @@ const CategoryPage: React.FC = () => {
           }
         >
           <CategoryPageContent
-            metaData={data}
+            metadata={data}
             onMetaDataChange={onMetaDataChange}
           />
         </UserContext>

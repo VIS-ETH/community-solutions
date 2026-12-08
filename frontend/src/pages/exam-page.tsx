@@ -11,6 +11,7 @@ import {
   Button,
   useComputedColorScheme,
   Center,
+  Text,
 } from "@mantine/core";
 import { useDisclosure, useElementSize, useLocalStorage } from "@mantine/hooks";
 import React, {
@@ -74,10 +75,13 @@ import {
   IconDownload,
   IconEdit,
   IconFileCheck,
+  IconFileX,
   IconLink,
 } from "@tabler/icons-react";
 import { useQuickSearchFilter } from "../components/Navbar/QuickSearch/QuickSearchFilterContext";
 import { useMarkExamChecked } from "../api/hooks/payments";
+import { useAcceptMandate, useRejectMandate } from "../api/hooks/mandates";
+import MandateReasonModal from "../components/mandate-reason-modal";
 
 type ServerCutResponse = Record<string, CutPageSchema[]>;
 
@@ -119,6 +123,30 @@ const ExamPageContent: React.FC<ExamPageContentProps> = ({
       },
     },
   });
+  const [
+    rejectModalOpened,
+    { open: openRejectModal, close: closeRejectModal },
+  ] = useDisclosure(false);
+  const acceptMandate = useAcceptMandate({
+    mutation: {
+      onSuccess(mandate) {
+        mutateMetaData(metaData => ({
+          ...metaData,
+          oralTranscriptChecked: true,
+          mandate,
+        }));
+      },
+    },
+  });
+  const rejectMandate = useRejectMandate({
+    mutation: {
+      onSuccess(mandate) {
+        mutateMetaData(metaData => ({ ...metaData, mandate }));
+      },
+    },
+  });
+  const mandate = metaData.mandate;
+  const mandateError = acceptMandate.error ?? rejectMandate.error;
   // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
   const user = useUser()!;
   const { mutateAsync: addCut } = useAddCut({
@@ -319,9 +347,20 @@ const ExamPageContent: React.FC<ExamPageContentProps> = ({
             )}
             {user.isCategoryAdmin && (
               <>
-                {user.isAdmin &&
+                {mandate?.allowed_actions.includes("accept") ? (
+                  <IconButton
+                    color="gray"
+                    tooltip="Mark as checked and accept the uploader's mandate"
+                    icon={<IconFileCheck />}
+                    loading={acceptMandate.isPending}
+                    onClick={() =>
+                      acceptMandate.mutate({ mandateId: mandate.id })
+                    }
+                  />
+                ) : (
                   metaData.isOralTranscript &&
-                  !metaData.oralTranscriptChecked && (
+                  !metaData.oralTranscriptChecked &&
+                  !metaData.uploaderHasMandate && (
                     <IconButton
                       color="gray"
                       tooltip="Mark as checked"
@@ -332,7 +371,17 @@ const ExamPageContent: React.FC<ExamPageContentProps> = ({
                         })
                       }
                     />
-                  )}
+                  )
+                )}
+                {mandate?.allowed_actions.includes("reject") && (
+                  <IconButton
+                    color="gray"
+                    tooltip="Mark as rejected"
+                    icon={<IconFileX />}
+                    loading={rejectMandate.isPending}
+                    onClick={openRejectModal}
+                  />
+                )}
                 <IconButton
                   color="gray"
                   icon={<IconEdit />}
@@ -343,6 +392,27 @@ const ExamPageContent: React.FC<ExamPageContentProps> = ({
             )}
           </Group>
         </Flex>
+        {mandate && (
+          <MandateReasonModal
+            title="Reject transcript"
+            opened={rejectModalOpened}
+            message="The uploader's mandate enters its grace period. The reason is shown to the uploader."
+            confirmLabel="Reject"
+            confirmColor="red"
+            onClose={closeRejectModal}
+            onConfirm={reason =>
+              rejectMandate.mutate({
+                mandateId: mandate.id,
+                data: { reason },
+              })
+            }
+          />
+        )}
+        {mandateError && (
+          <Alert color="red" mb="md">
+            {mandateError.message}
+          </Alert>
+        )}
         <ResumeReading {...readingPage} />
         {metaData.darkModeWarning && computedColorScheme === "dark" && (
           <Alert color="yellow" title="Dark mode warning" mb="md">
@@ -355,12 +425,29 @@ const ExamPageContent: React.FC<ExamPageContentProps> = ({
           {!metaData.canView && (
             <Grid.Col span={{ md: 6, lg: 4 }}>
               <Card m="xs">
-                {metaData.needsPayment && !metaData.hasPaid ? (
-                  <>
-                    You have to pay a deposit in order to see oral exams. After
-                    submitting a report of your own oral exam you can get your
-                    deposit back.
-                  </>
+                {metaData.needsPayment &&
+                !metaData.hasAccess &&
+                metaData.hasMandate ? (
+                  <Text>
+                    Your mandate for this category no longer grants access to
+                    this exam. You can see its status on your{" "}
+                    <Anchor component={Link} to="/user/">
+                      profile
+                    </Anchor>
+                    .
+                  </Text>
+                ) : metaData.needsPayment && !metaData.hasAccess ? (
+                  <Text>
+                    You have to accept a mandate to upload your own transcript
+                    before you can view this exam. You can do so{" "}
+                    <Anchor
+                      component={Link}
+                      to={`/category/${metaData.category}`}
+                    >
+                      here
+                    </Anchor>
+                    .
+                  </Text>
                 ) : (
                   <>You can not view this exam at this time.</>
                 )}
@@ -555,7 +642,9 @@ const ExamPage: React.FC = () => {
     isLoading: cutsLoading,
     data: cuts,
     refetch,
-  } = useGetCuts(filename);
+  } = useGetCuts(filename, {
+    query: { enabled: metadata?.canView === true },
+  });
   const reloadCuts = useCallback(() => void refetch(), [refetch]);
   const mutateCuts = useCallback(
     (mutation: (old: ServerCutResponse) => ServerCutResponse) =>

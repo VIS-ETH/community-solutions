@@ -1,5 +1,6 @@
 import {
   Alert,
+  Anchor,
   Button,
   Card,
   FileInput,
@@ -75,12 +76,23 @@ export const UploadTranscriptForm: React.FC<UploadTranscriptFormProps> = ({
 
   return (
     <Stack mt="sm">
-      <Text>Please use the following template:</Text>
+      <Text>
+        Please use one of the following templates. You can use{" "}
+        <Anchor href="https://overleaf.com">Overleaf</Anchor> or the{" "}
+        <Anchor href="https://typst.app">Typst webapp</Anchor> to edit the
+        documents easily.
+      </Text>
+      <Button
+        leftSection={<IconDownload />}
+        onClick={() => window.open("/static/transcript_template.typ")}
+      >
+        Download (recommended) Typst template
+      </Button>
       <Button
         leftSection={<IconDownload />}
         onClick={() => window.open("/static/transcript_template.tex")}
       >
-        Download template
+        Download Latex template
       </Button>
       <form onSubmit={onSubmit}>
         <Stack>

@@ -1,15 +1,17 @@
 from django.contrib.auth.models import User
+from django.utils import timezone
 
 from answers.models import Answer
 from documents.models import Comment as DocumentComment
 from documents.models import Document
+from mandates.models import TZ_ZURICH, Mandate
 from myauth.models import get_my_user
 from notifications.models import Notification, NotificationSetting, NotificationType
 
 
 def is_notification_enabled(receiver, notification_type):
-    return NotificationSetting.objects.filter(
-        user=receiver, type=notification_type.value, enabled=True
+    return not NotificationSetting.objects.filter(
+        user=receiver, type=notification_type.value, enabled=False
     ).exists()
 
 
@@ -72,6 +74,77 @@ def send_feedback_notification(sender, receiver, type_, title, message, feedback
         answer=None,
     )
     notification.save()
+
+
+def _format_time(time):
+    return f"{timezone.localtime(time, TZ_ZURICH):%d.%m.%Y %H:%M}"
+
+
+def _send_mandate_notification(sender, mandate: Mandate, title, message):
+    if sender == mandate.user:
+        return
+    if not is_notification_enabled(mandate.user, NotificationType.MANDATE_UPDATE):
+        return
+    Notification.objects.create(
+        sender=sender,
+        receiver=mandate.user,
+        type=NotificationType.MANDATE_UPDATE.value,
+        title=title,
+        text=message,
+    )
+
+
+def mandate_accepted(sender, mandate: Mandate):
+    _send_mandate_notification(
+        sender,
+        mandate,
+        "Mandate accepted",
+        f"Your transcript for {mandate.category.displayname} was accepted. "
+        "Your mandate is fulfilled.",
+    )
+
+
+def mandate_rejected(sender, mandate: Mandate):
+    if mandate.is_blocking():
+        # the user is blocked and won't see this, send it anyway
+        consequence = "Your account is now blocked. Contact an admin to resolve this."
+    else:
+        # an active extension may outlast the capped grace period
+        deadline = max(
+            d for d in (mandate.grace_until(), mandate.extended_until()) if d
+        )
+        consequence = (
+            f"Upload a new one before {_format_time(deadline)} to avoid being blocked."
+        )
+    _send_mandate_notification(
+        sender,
+        mandate,
+        "Mandate rejected",
+        f"Your transcript for {mandate.category.displayname} was rejected. "
+        f"{consequence}\n\nReason: {mandate.rejection_reason}",
+    )
+
+
+def mandate_excused(sender, mandate: Mandate):
+    _send_mandate_notification(
+        sender,
+        mandate,
+        "Mandate excused",
+        f"Your mandate for {mandate.category.displayname} was excused. "
+        f"You no longer need to upload a transcript.\n\nReason: {mandate.excuse_reason}",
+    )
+
+
+def mandate_extended(sender, mandate: Mandate):
+    _send_mandate_notification(
+        sender,
+        mandate,
+        "Mandate extended",
+        f"Your mandate for {mandate.category.displayname} was extended until "
+        f"{_format_time(mandate.extended_until())}. "
+        "Upload your transcript "
+        f"before then.\n\nReason: {mandate.extension_reason}",
+    )
 
 
 def new_comment_to_answer(answer, new_comment):

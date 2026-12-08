@@ -4,7 +4,6 @@ interface IServerData {
   email_address: string;
   imprint: string;
   privacy_policy: string;
-  unlock_deposit_notice: string;
   faro_url?: string;
   announcements: {
     id: string;

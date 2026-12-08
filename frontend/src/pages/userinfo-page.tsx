@@ -14,6 +14,7 @@ import UserNotifications from "../components/user-notifications";
 import UserNotificationsSettings from "../components/user-notification-settings";
 import UserDocuments from "../components/user-documents";
 import UserPayments from "../components/user-payments";
+import UserMandates from "../components/user-mandates";
 import UserScoreCard from "../components/user-score-card";
 import useTitle from "../hooks/useTitle";
 import NotFoundPage from "./not-found-page";
@@ -70,11 +71,14 @@ const UserPage: React.FC = () => {
         </Tabs.List>
         <Tabs.Panel value="overview" pt="sm">
           <SimpleGrid cols={{ base: 1, md: 2 }}>
-            {!isMyself && !user.isAdmin && (
+            {!isMyself && !user.isCategoryAdmin && (
               <Alert color="gray">There's nothing here</Alert>
             )}
             {isMyself && <UserNotifications />}
             {(isMyself || user.isAdmin) && <UserPayments username={username} />}
+            {(isMyself || user.isCategoryAdmin) && (
+              <UserMandates username={username} />
+            )}
           </SimpleGrid>
         </Tabs.Panel>
         <Tabs.Panel value="answers" pt="sm">

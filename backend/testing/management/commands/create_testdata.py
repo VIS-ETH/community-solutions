@@ -15,6 +15,7 @@ from documents.models import Document, DocumentFile, DocumentType
 from feedback.models import Feedback
 from filestore.models import Attachment
 from images.models import Image
+from mandates.models import Mandate
 from myauth.models import MyUser
 from notifications.models import Notification, NotificationType
 from payments.models import Payment
@@ -181,13 +182,13 @@ class Command(BaseCommand):
                     filename,
                     f"{settings.COMSOL_ASSETS_FOLDER}/exam10.pdf",
                 )
-                needs_payment = category.has_payments and (i + category.id % 3 == 0)
+                needs_payment = category.has_payments and ((i + category.id) % 3 == 0)
                 if needs_payment:
                     exam_type = ExamType.objects.get(displayname="Transcripts")
                 else:
                     exam_type = (
                         ExamType.objects.get(displayname="Exams")
-                        if (i + category.id % 4 != 0)
+                        if ((i + category.id) % 4 != 0)
                         else ExamType.objects.get(displayname="Midterms")
                     )
                 exam = Exam(
@@ -196,8 +197,8 @@ class Command(BaseCommand):
                     exam_type=exam_type,
                     category=category,
                     resolve_alias="resolve_" + filename,
-                    public=(i + category.id % 7 != 0),
-                    finished_cuts=(i + category.id % 5 != 0),
+                    public=((i + category.id) % 7 != 0),
+                    finished_cuts=((i + category.id) % 5 != 0),
                     needs_payment=needs_payment,
                 )
                 exam.save()
@@ -442,6 +443,104 @@ class Command(BaseCommand):
                     answer=answers[(user.id + i) % len(answers)],
                 ).save()
 
+    def create_mandates(self):
+        self.stdout.write("Creating mandates")
+        for user in MyUser.objects.all():
+            user_id = user.id
+            if user_id % 19 == 2:
+                continue
+
+            for category in Category.objects.filter(has_payments=True):
+                category_id = category.id
+                added_id = user_id + category_id
+                if added_id % 17 > 15:
+                    continue
+
+                now = timezone.now().astimezone(timezone.get_current_timezone())
+                created_time = now - timedelta(
+                    days=(added_id % 11) * 6
+                )  # around 2 months interval
+                due_at = created_time + timedelta(
+                    days=(added_id % 13) * 2 * 3
+                )  # around 3 month interval
+
+                fulfilled_time = (
+                    None
+                    if added_id % 19 <= 3
+                    else created_time
+                    + timedelta(
+                        days=(added_id % 7) * 4
+                    )  # immediately after up to 4 weeks after creation
+                )
+                if fulfilled_time:
+                    fulfilled_time = min(fulfilled_time, now)
+
+                checked_time = (
+                    None
+                    if added_id % 9 <= 3 or not fulfilled_time
+                    else min(now, fulfilled_time + timedelta(days=(added_id % 5)))
+                )
+
+                state = None
+                match added_id % 4:
+                    case 0:
+                        checked_time = None
+                    case 1:
+                        state = Mandate.CheckedState.ACCEPTED
+                    case 2:
+                        state = Mandate.CheckedState.REJECTED
+                    case 3:
+                        state = Mandate.CheckedState.EXCUSED
+
+                e = None
+                if fulfilled_time:
+                    filename = s3_util.generate_filename(
+                        8, settings.COMSOL_EXAM_DIR, ".pdf"
+                    )
+                    s3_util.save_file_to_s3(
+                        settings.COMSOL_EXAM_DIR,
+                        filename,
+                        f"{settings.COMSOL_ASSETS_FOLDER}/exam10.pdf",
+                    )
+                    exam_type = ExamType.objects.get(displayname="Transcripts")
+                    e = Exam(
+                        filename=filename,
+                        displayname=f"Transcript by {user.displayname()}",
+                        exam_type=exam_type,
+                        category=category,
+                        resolve_alias="resolve_" + filename,
+                        public=False,
+                        finished_cuts=False,
+                        needs_payment=True,
+                        is_oral_transcript=True,
+                        oral_transcript_uploader=user,
+                    )
+                    e.save()
+
+                if checked_time and state == Mandate.CheckedState.ACCEPTED:
+                    assert fulfilled_time
+                    assert e
+                    e.public = True
+                    e.oral_transcript_checked = True
+                    e.save()
+
+                Mandate.objects.create(
+                    user=user,
+                    category=category,
+                    due_at=due_at,
+                    created_time=created_time,
+                    fulfilled_time=fulfilled_time,
+                    checked_time=checked_time,
+                    checked_state=None if not checked_time else state,
+                    excuse_reason="Test reason"
+                    if checked_time and state == Mandate.CheckedState.EXCUSED
+                    else "",
+                    rejection_reason="Test rejection reason"
+                    if checked_time and state == Mandate.CheckedState.REJECTED
+                    else "",
+                    uploaded_transcript=e,
+                )
+
     def create_payments(self):
         self.stdout.write("Create payments")
         categories = Category.objects.all()
@@ -545,6 +644,7 @@ class Command(BaseCommand):
         self.create_meta_categories()
         self.create_categories()
         self.create_exam_types()
+        self.create_mandates()
         self.create_exams()
         self.create_answer_sections()
         self.create_answers()
