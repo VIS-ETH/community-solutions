@@ -105,13 +105,23 @@ def mandate_accepted(sender, mandate: Mandate):
 
 
 def mandate_rejected(sender, mandate: Mandate):
+    if mandate.is_blocking():
+        # the user is blocked and won't see this, send it anyway
+        consequence = "Your account is now blocked. Contact an admin to resolve this."
+    else:
+        # an active extension may outlast the capped grace period
+        deadline = max(
+            d for d in (mandate.grace_until(), mandate.extended_until()) if d
+        )
+        consequence = (
+            f"Upload a new one before {_format_time(deadline)} to avoid being blocked."
+        )
     _send_mandate_notification(
         sender,
         mandate,
         "Mandate rejected",
         f"Your transcript for {mandate.category.displayname} was rejected. "
-        f"Upload a new one before {_format_time(mandate.grace_until())} to avoid being blocked."
-        f"\n\nReason: {mandate.rejection_reason}",
+        f"{consequence}\n\nReason: {mandate.rejection_reason}",
     )
 
 

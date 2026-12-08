@@ -128,6 +128,18 @@ class TestMandate(ComsolTest):
         )
         self.assert_status("rejected_overdue", blocked=True)
 
+    def test_rejected_grace_capped_after_due_at(self):
+        minute = timedelta(minutes=1)
+        self.set_mandate(due_in=-timedelta(days=10) + minute, checked_ago=minute)
+        res = self.assert_status("rejected", blocked=False)
+        self.assertAlmostEqual(
+            datetime.fromisoformat(res["grace_until"]),
+            timezone.now() + minute,
+            delta=timedelta(seconds=10),
+        )
+        self.set_mandate(due_in=-timedelta(days=10) - minute, checked_ago=minute)
+        self.assert_status("rejected_overdue", blocked=True)
+
     def test_rejected_not_blocked_until_due_at(self):
         self.set_mandate(due_in=timedelta(minutes=1), checked_ago=timedelta(days=20))
         self.assert_status("rejected", blocked=False)
@@ -682,6 +694,20 @@ class TestMandateManage(ComsolTest):
         )
         self.assertIn("Exam postponed", notifications[0].text)
         self.assertIn("Moved abroad", notifications[1].text)
+
+    def test_notification_reject_past_grace_cap(self):
+        now = timezone.now()
+        for due_ago, expected in [(5, "Upload a new one before"), (20, "blocked")]:
+            Mandate.objects.filter(pk=self.mandate.pk).update(
+                due_at=now - timedelta(days=due_ago),
+                fulfilled_time=now,
+                checked_time=None,
+                checked_state=None,
+            )
+            self.post(
+                f"/api/mandates/{self.mandate.pk}/reject/", {"reason": "Blank PDF"}
+            )
+            self.assertIn(expected, self.student_notifications().last().text)
 
     def test_category_admin_can_manage(self):
         self.login_as(self.nonAdminUsers[0])

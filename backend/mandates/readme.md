@@ -27,4 +27,4 @@ A mandate's state might differ from category to category.
   - Notably, mandates are category-specific. Unlike legacy payments, a mandate only grants access to a specific category.
   - Further, unlike legacy payments, mandates grant permanent access. Once a transcript is accepted or a mandate is excused, the student has access to the category forever.
 - **Extension:** An admin can extend a user's access as often as they like. This is up to the discretion of the board or the admins.
-- **Grace Period:** A mandate enters its grace period as soon as an admin rejects a transcript. In that case, the student has ten days to upload another transcript before being blocked (unless the mandate isn't overdue).
+- **Grace Period:** A mandate enters its grace period as soon as an admin rejects a transcript. In that case, the student has ten days or until the due date to upload another transcript before being blocked, whichever is later. However, the grace period never extends past ten days after the due date. Repeated resubmissions cannot extend a mandate indefinitely.

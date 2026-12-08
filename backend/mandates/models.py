@@ -111,7 +111,11 @@ class Mandate(ExportModelOperationsMixin("mandate"), models.Model):
     def grace_until(self):
         if self.checked_state != Mandate.CheckedState.REJECTED or not self.checked_time:
             return None
-        return max(self.checked_time + MANDATE_REJECTION_GRACE_PERIOD, self.due_at)
+        # never extend grace beyond 10d past due date
+        return min(
+            max(self.checked_time + MANDATE_REJECTION_GRACE_PERIOD, self.due_at),
+            self.due_at + MANDATE_REJECTION_GRACE_PERIOD,
+        )
 
     def extended_until(self):
         if not self.extended_time:
@@ -215,7 +219,10 @@ class Mandate(ExportModelOperationsMixin("mandate"), models.Model):
             Q(fulfilled_time__isnull=True, checked_state__isnull=True)
             | (
                 Q(checked_state=Mandate.CheckedState.REJECTED)
-                & Q(checked_time__lte=now - MANDATE_REJECTION_GRACE_PERIOD)
+                & (
+                    Q(checked_time__lte=now - MANDATE_REJECTION_GRACE_PERIOD)
+                    | Q(due_at__lte=now - MANDATE_REJECTION_GRACE_PERIOD)
+                )
             )
         )
 

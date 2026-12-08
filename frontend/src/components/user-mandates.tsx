@@ -239,7 +239,9 @@ const RenderMandates: React.FC<{
                 {mandate.rejection_reason && (
                   <> Rejection reason: {mandate.rejection_reason}.</>
                 )}{" "}
-                It needs to be amended until{" "}
+                {mandate.status === "rejected"
+                  ? "It needs to be amended until"
+                  : "Its grace period ended on"}{" "}
                 {lightFormat(
                   // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
                   mandate.grace_until!,
