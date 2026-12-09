@@ -44,6 +44,9 @@ class Category(models.Model):
         return auth_check.has_admin_rights_for_category(request, self)
 
     def current_user_can_view(self, request):
+        if request.user is None:
+            return False
+
         # circular dependency
         from mandates.models import Mandate
 
