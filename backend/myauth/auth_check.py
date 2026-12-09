@@ -12,9 +12,7 @@ def check_api_key(request):
 
 
 def user_authenticated(request):
-    if request.user is not None:
-        return True
-    return check_api_key(request)
+    return request.user is not None or check_api_key(request)
 
 
 def has_admin_rights(request):
@@ -38,7 +36,7 @@ def has_admin_rights_for_any_category(request):
 
 @func_cache.cache(60)
 def _has_admin_rights_for_category(user, category):
-    return user.category_admin_set.filter(pk=category.pk).exists()
+    return user is not None and user.category_admin_set.filter(pk=category.pk).exists()
 
 
 def has_admin_rights_for_category(request, category):
@@ -56,7 +54,10 @@ def has_admin_rights_for_document(request, document):
 
 
 def is_expert_for_category(request, category):
-    return request.user.category_expert_set.filter(pk=category.pk).exists()
+    return (
+        request.user is not None
+        and request.user.category_expert_set.filter(pk=category.pk).exists()
+    )
 
 
 def is_expert_for_exam(request, exam):
