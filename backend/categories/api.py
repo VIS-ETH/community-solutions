@@ -209,9 +209,10 @@ class ListExamsResponse(Schema):
 
 @router.get(
     "listexams/{slug}/",
-    response={200: list[ListExamsResponse], 404: ErrorSchema},
+    response={200: list[ListExamsResponse], 401: ErrorSchema, 404: ErrorSchema},
     operation_id="listCategoryExams",
 )
+@auth_check.require_login
 def list_exams(request, slug):
     cat = get_object_or_404(Category, slug=slug)
 
@@ -286,24 +287,24 @@ def get_category_data(request, cat) -> CategoryData:
         category=cat,
     ).exists()
 
-    res = {
-        "displayname": cat.displayname,
-        "slug": cat.slug,
-        "admins": [],
-        "experts": [],
-        "semester": cat.semester,
-        "form": cat.form,
-        "permission": cat.permission,
-        "remark": cat.remark,
-        "has_payments": cat.has_payments,
-        "catadmin": auth_check.has_admin_rights_for_category(request, cat),
-        "more_exams_link": cat.more_exams_link,
-        "pinned": pinned,
+    res = CategoryData(
+        displayname=cat.displayname,
+        slug=cat.slug,
+        admins=[],
+        experts=[],
+        semester=cat.semester,
+        form=cat.form,
+        permission=cat.permission,
+        remark=cat.remark,
+        has_payments=cat.has_payments,
+        catadmin=auth_check.has_admin_rights_for_category(request, cat),
+        more_exams_link=cat.more_exams_link,
+        pinned=pinned,
         # These values are not needed in the frontend and are expensive to calculate
         # 'examcountpublic': cat.exam_set.filter(public=True).count(),
         # 'examcountanswered': cat.exam_count_answered(),
         # 'answerprogress': cat.answer_progress(),
-        "attachments": sorted(
+        attachments=sorted(
             [
                 {
                     "displayname": att.displayname,
@@ -313,15 +314,15 @@ def get_category_data(request, cat) -> CategoryData:
             ],
             key=lambda x: x["displayname"],
         ),
-        "has_access": cat.current_user_can_view(request),
-        "user_has_mandate": Mandate.objects.filter(
+        has_access=cat.current_user_can_view(request),
+        user_has_mandate=Mandate.objects.filter(
             user=request.user, category=cat
         ).exists(),
-        "mandate_due_at": Mandate.next_due_at(),
-    }
+        mandate_due_at=Mandate.next_due_at(),
+    )
     if auth_check.has_admin_rights_for_category(request, cat):
-        res["admins"] = list(cat.admins.all().values_list("username", flat=True))
-        res["experts"] = list(cat.experts.all().values_list("username", flat=True))
+        res.admins = list(cat.admins.all().values_list("username", flat=True))
+        res.experts = list(cat.experts.all().values_list("username", flat=True))
     return res
 
 
