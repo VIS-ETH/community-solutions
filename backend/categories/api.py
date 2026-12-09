@@ -228,42 +228,32 @@ def list_exams(request, slug):
         .all()
     )
 
-    res = sorted(
-        [
-            {
-                "sort-key": ex.sort_key(),
-                "displayname": ex.displayname,
-                "filename": ex.filename,
-                "category_displayname": cat.displayname,
-                "needs_payment": ex.needs_payment,
-                "examtype": ex.exam_type.displayname if ex.exam_type else "",
-                "remark": ex.remark,
-                "import_claim": ex.import_claim.username if ex.import_claim else None,
-                "import_claim_displayname": (
-                    get_my_user(ex.import_claim).displayname()
-                    if ex.import_claim
-                    else None
-                ),
-                "import_claim_time": ex.import_claim_time,
-                "public": ex.public,
-                "has_solution": ex.has_solution,
-                "is_printonly": ex.is_printonly,
-                "finished_cuts": ex.finished_cuts,
-                "canView": ex.current_user_can_view(
-                    request, is_admin, can_view_category
-                ),
-                "count_cuts": ex.counts.count_cuts,
-                "count_answered": ex.counts.count_answered,
-                "user_solved": ex.user_solved,
-            }
-            for ex in exams
-        ],
-        key=lambda x: x["sort-key"],
-        reverse=True,
-    )
-    for ex in res:
-        del ex["sort-key"]
-    return res
+    sorted_exams = sorted(exams, key=lambda ex: ex.sort_key(), reverse=True)
+
+    return [
+        {
+            "displayname": ex.displayname,
+            "filename": ex.filename,
+            "category_displayname": cat.displayname,
+            "needs_payment": ex.needs_payment,
+            "examtype": ex.exam_type.displayname if ex.exam_type else "",
+            "remark": ex.remark,
+            "import_claim": ex.import_claim.username if ex.import_claim else None,
+            "import_claim_displayname": (
+                get_my_user(ex.import_claim).displayname() if ex.import_claim else None
+            ),
+            "import_claim_time": ex.import_claim_time,
+            "public": ex.public,
+            "has_solution": ex.has_solution,
+            "is_printonly": ex.is_printonly,
+            "finished_cuts": ex.finished_cuts,
+            "canView": ex.current_user_can_view(request, is_admin, can_view_category),
+            "count_cuts": ex.counts.count_cuts,
+            "count_answered": ex.counts.count_answered,
+            "user_solved": ex.user_solved,
+        }
+        for ex in sorted_exams
+    ]
 
 
 class CategoryDataAttachment(Schema):
