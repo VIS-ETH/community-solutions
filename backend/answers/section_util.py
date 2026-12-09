@@ -24,6 +24,7 @@ def prepare_answer_objects(objects: Manager[Answer], request) -> Manager[Answer]
                 Comment.objects.filter(id=OuterRef("id"), marked_as_ai=request.user)
             ),
         )
+        .defer("search_vector")
         .order_by("time", "id")
     )
     return (
@@ -58,6 +59,7 @@ def prepare_answer_objects(objects: Manager[Answer], request) -> Manager[Answer]
             )
         )
         .select_related("author")
+        .defer("search_vector")
     )
 
 
@@ -209,14 +211,18 @@ class AnswerSectionSchema(Schema):
 
 
 def get_answersection_response(request, section) -> AnswerSectionSchema:
-    prepared_query = prepare_answer_objects(section.answer_set, request)
+    prepared_answers = sorted(
+        prepare_answer_objects(section.answer_set, request),
+        key=lambda x: (-x.expert_count, -x.delta_votes, x.time),
+    )
 
-    answers = [
-        get_answer_response(request, answer)
-        for answer in sorted(
-            prepared_query, key=lambda x: (-x.expert_count, -x.delta_votes, x.time)
-        )
-    ]
+    answers = [get_answer_response(request, answer) for answer in prepared_answers]
+    kinds = {answer.kind for answer in prepared_answers}
+    has_own_personal_answer = any(
+        answer.kind == Answer.AnswerKind.PERSONAL
+        and answer.author_id == getattr(request.user, "id", None)
+        for answer in prepared_answers
+    )
 
     has_permission_official_answers = auth_check.has_admin_rights_for_exam(
         request, section.exam
@@ -226,14 +232,10 @@ def get_answersection_response(request, section) -> AnswerSectionSchema:
         oid=section.id,
         name=section.name,
         answers=answers,
-        allowNewAnswer=not prepared_query.filter(
-            author=request.user, kind=Answer.AnswerKind.PERSONAL
-        ).exists(),
-        allowNewLegacyAnswer=not prepared_query.filter(
-            kind=Answer.AnswerKind.LEGACY
-        ).exists(),
+        allowNewAnswer=not has_own_personal_answer,
+        allowNewLegacyAnswer=Answer.AnswerKind.LEGACY not in kinds,
         allowNewOfficialAnswer=has_permission_official_answers
-        and not prepared_query.filter(kind=Answer.AnswerKind.OFFICIAL).exists(),
+        and Answer.AnswerKind.OFFICIAL not in kinds,
         cutVersion=section.cut_version,
         hasAnswers=section.has_answers,
         hidden=section.hidden,

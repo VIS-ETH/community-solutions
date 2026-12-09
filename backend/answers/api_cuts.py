@@ -178,17 +178,7 @@ def get_cut_versions(request, filename: str):
 )
 @auth_check.require_login
 def get_answersection(request, oid: int):
-    section = get_object_or_404(
-        AnswerSection.objects.select_related("exam").prefetch_related(
-            "answer_set",
-            "answer_set__comments",
-            "answer_set__upvotes",
-            "answer_set__downvotes",
-            "answer_set__expertvotes",
-            "answer_set__flagged",
-        ),
-        pk=oid,
-    )
+    section = get_object_or_404(AnswerSection.objects.select_related("exam"), pk=oid)
     if not section.exam.current_user_can_view(request):
         return response.not_allowed()
     return section_util.get_answersection_response(request, section)
