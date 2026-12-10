@@ -1,4 +1,7 @@
-from answers.models import AnswerSection
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+
+from answers.models import Answer, AnswerSection, Comment
 from testing.tests import ComsolTestExamData
 
 
@@ -139,3 +142,46 @@ class TestAnswerSection(ComsolTestExamData):
 
             # TODO test whether the content makes any sense
             # TODO test whether upvoting adjusts the score correctly
+
+    def test_section_flags(self):
+        # The logged-in admin wrote a personal and a legacy answer in every section
+        section = self.sections[0]
+        res = self.get(f"/api/exam/answersection/{section.id}/")
+        self.assertFalse(res["allowNewAnswer"])
+        self.assertFalse(res["allowNewLegacyAnswer"])
+        self.assertTrue(res["allowNewOfficialAnswer"])
+
+        Answer.objects.filter(
+            answer_section=section, author=self.get_my_user()
+        ).delete()
+        Answer.objects.create(
+            answer_section=section,
+            author=self.get_my_user(),
+            text="Official",
+            kind=Answer.AnswerKind.OFFICIAL,
+        )
+        res = self.get(f"/api/exam/answersection/{section.id}/")
+        self.assertTrue(res["allowNewAnswer"])
+        self.assertTrue(res["allowNewLegacyAnswer"])
+        self.assertFalse(res["allowNewOfficialAnswer"])
+
+    def count_section_queries(self, section):
+        with CaptureQueriesContext(connection) as ctx:
+            self.get(f"/api/exam/answersection/{section.id}/")
+        return len(ctx.captured_queries)
+
+    def test_section_queries_independent_of_answer_count(self):
+        section = self.sections[0]
+        single = self.count_section_queries(section)
+        for i in range(3):
+            answer = Answer.objects.create(
+                answer_section=section,
+                author=self.get_my_user(),
+                text=f"Extra Answer {i}",
+                kind=Answer.AnswerKind.OFFICIAL,
+            )
+            for j in range(3):
+                Comment.objects.create(
+                    answer=answer, author=self.get_my_user(), text=f"Extra {j}"
+                )
+        self.assertEqual(self.count_section_queries(section), single)
