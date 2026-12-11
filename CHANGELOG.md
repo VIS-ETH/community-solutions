@@ -2,10 +2,14 @@
 
 All changes to this project are documented here.
 
-## v2026.11.p2 - Coding Weekend
+## v2026.12.p0
 
 ### Important for you
 
+- Mandates replace payments for oral exam transcripts (!711) by Jacques and Luca
+  - Mandates are a promise to upload a transcript. In return, you get immediate access to that category. (!771) by Jacques and Luca
+  - This replaces the need for making a deposit.
+  - :warning: Accounts with an overdue mandate are blocked until resolved.
 - Resume reading an exam on the page where you left off (!823) by Ebruli
 - New button to download only the selected solutions (!824, !825) by Theo
 - Clearer file names for ZIP downloads (!821) by Theo
@@ -15,12 +19,19 @@ All changes to this project are documented here.
 - More consistent error handling (!822) by Luca
 - Improved category metadata editor (!798) by Luca
 - Restored Mantine light variant colors (!807) by Burak
+- Fixed downloads of files whose names need quoting (!831) by Luca
+- Fewer unnecessary refetches when switching back to the tab (!829) by Luca
 
 ### Behind the scenes
 
 - Branding is now configurable via `FRONTEND_BRANDING_URL` (!804) by Burak
   - :warning: This release deprecates `FRONTEND_GLOB_ID`. Please switch to `FRONTEND_BRANDING_URL`. \
     If your `FRONTEND_GLOB_ID` was `vseth-1116-vis`, your `FRONTEND_BRANDING_URL` should be `https://static.vseth.ethz.ch/assets/vseth-1116-vis/config.js`. Then you can remove `FRONTEND_GLOB_ID` from your config.
+- Removed `FRONTEND_UNLOCK_DEPOSIT_NOTICE`, which is no longer used (!771) by Luca
+- Handle unauthenticated requests in category endpoints (!833) by Luca
+- Require login to list a category's exams (!834) by Luca
+- Faster loading of answer sections with fewer database queries (!835) by Burak
+- Removed ahooks in favor of Mantine hooks (!829) by Luca
 - Rewrote the Answers, FAQ, Filestore, and Auth APIs to be OpenAPI-compliant (!767, !810, !816, !820) by Luca
 - Use generated Category types and hooks in the frontend (!811, !816) by Luca
 - Scope notification and document file lookups to their owner (!802) by Burak
@@ -30,10 +41,11 @@ All changes to this project are documented here.
 - Remove dead code and unused dependencies (!808, !814) by Luca and Burak
 - Upgrade Django to 6.0, Python to 3.14, Node.js to v26, gunicorn to v27 (!592, !817) by Luca
 - Dockerignore unused files (!818) by Luca
+- Dependency updates
 
 Many thanks to first-time contributors Ebruli and Theo.
 
-Many thanks to contributors Burak, Demir, and Luca.
+Many thanks to contributors Burak, Demir, Jacques, and Luca.
 
 ## v2026.11.p1
 
