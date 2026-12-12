@@ -4,7 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
   "boto3==1.42.97",
-  "django==6.0.10",
+  "django==6.0.11",
   "django-ninja>=1.7.3",
   "django-probes==1.9.0",
   "django-prometheus==2.5.0",
