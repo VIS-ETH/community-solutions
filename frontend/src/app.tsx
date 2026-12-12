@@ -14,6 +14,7 @@ import {
   Center,
   Loader,
   ThemeIcon,
+  useComputedColorScheme,
 } from "@mantine/core";
 import "@mantine/core/styles.css";
 import React, { lazy, Suspense, useEffect, useState } from "react";
@@ -34,10 +35,7 @@ import TopHeader from "./components/Navbar/TopHeader";
 import BottomHeader from "./components/Navbar/BottomHeader";
 import MobileHeader from "./components/Navbar/MobileHeader";
 import Footer from "./components/footer";
-import {
-  ConfigOptions,
-  defaultConfigOptions,
-} from "./components/Navbar/constants";
+import * as config from "./config";
 import makeVsethTheme from "./makeVsethTheme";
 import { useDisclosure } from "@mantine/hooks";
 import AnnouncementHeader from "./components/Navbar/AnnouncementHeader";
@@ -243,9 +241,10 @@ const App: React.FC = () => {
     refetchInterval: 300_000,
   });
 
-  const data = ((window as any).configOptions ?? {}) as Partial<ConfigOptions>;
-
-  const fvTheme = makeVsethTheme(data.primaryColor);
+  const computedColorScheme = useComputedColorScheme("light", {
+    getInitialValueInEffect: false,
+  });
+  const fvTheme = makeVsethTheme(config.primaryColor);
 
   fvTheme.components = {
     Badge: {
@@ -378,19 +377,12 @@ const App: React.FC = () => {
               <Flex direction="column" mih="100dvh">
                 <Box flex={1}>
                   <TopHeader
-                    logo={data.logo ?? defaultConfigOptions.logo}
+                    // Always grey background, so always white logo
+                    logo={config.logo.darkMode}
                     size="xl"
-                    orgHomepage={
-                      /** Keep this '/' for backwards compatibility, until all fachvereine add hompage links to vseth static config
-                       * Once all fachvereine added that config, oen should change it to default
-                       */
-                      data.homepage ?? "/"
-                    }
-                    organizationNav={
-                      data.externalNav ?? defaultConfigOptions.externalNav
-                    }
+                    orgHomepage={config.homepage}
+                    organizationNav={config.externalNav}
                     selectedLanguage={"en"}
-                    onLanguageSelect={() => {}}
                   />
                   <BottomHeader
                     lang={"en"}
@@ -399,7 +391,11 @@ const App: React.FC = () => {
                     size="xl"
                   />
                   <MobileHeader
-                    signet={data.signet ?? defaultConfigOptions.signet}
+                    signet={
+                      computedColorScheme === "dark"
+                        ? config.signet.darkMode
+                        : config.signet.lightMode
+                    }
                     selectedLanguage={"en"}
                     appNav={bottomHeaderNav}
                     title={"Community Solutions"}
@@ -460,17 +456,14 @@ const App: React.FC = () => {
                   </Box>
                 </Box>
                 <Footer
-                  logo={data.logo ?? defaultConfigOptions.logo}
-                  disclaimer={
-                    data.disclaimer ?? defaultConfigOptions.disclaimer
+                  logo={
+                    computedColorScheme === "dark"
+                      ? config.logo.darkMode
+                      : config.logo.lightMode
                   }
-                  privacy={data.privacy ?? defaultConfigOptions.privacy}
-                  orgHomepage={
-                    /** Keep this '/' for backwards compatibility, until all fachvereine add hompage links to vseth static config
-                     * Once all fachvereine added that config, oen should change it to default
-                     */
-                    data.homepage ?? "/"
-                  }
+                  disclaimer={config.disclaimer}
+                  privacy={config.privacy}
+                  orgHomepage={config.homepage}
                 />
               </Flex>
             </QuickSearchFilterContext>

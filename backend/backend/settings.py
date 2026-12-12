@@ -59,7 +59,7 @@ BRANDING_DIR = os.environ.get("BRANDING_DIR", "") or os.path.join(BASE_DIR, "bra
 
 
 def _vseth_branding_url(glob_id: str) -> str:
-    return f"https://static.vseth.ethz.ch/assets/{glob_id}/config.js"
+    return f"https://static.vseth.ethz.ch/assets/{glob_id}/config-v2.js"
 
 
 def resolve_branding_url(environ) -> str:

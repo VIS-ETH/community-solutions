@@ -4,15 +4,14 @@ import classes from "./TopHeader.module.css";
 import type { MantineSize } from "@mantine/core";
 import { Link } from "react-router-dom";
 
-import { globalNav, translate, NavItem } from "./GlobalNav";
+import { translate, NavItem } from "./GlobalNav";
 import ExternalNavElement from "./ExternalNav";
 import ColorSchemeToggle from "../color-scheme-toggle";
 
 interface Props {
   selectedLanguage: "en" | "de" | string;
   languages?: { key: string; label: string }[];
-  onLanguageSelect: (language: string) => void;
-  organizationNav?: NavItem[];
+  organizationNav: NavItem[];
   orgHomepage: string;
   logo: string;
   size: MantineSize | undefined;
@@ -24,7 +23,6 @@ const TopHeader: React.FC<Props> = ({
   organizationNav,
   orgHomepage,
   logo,
-  onLanguageSelect,
   size,
 }) => {
   return (
@@ -43,26 +41,21 @@ const TopHeader: React.FC<Props> = ({
           />
         </Link>
         <div className={classes.items}>
-          {translate(organizationNav ?? globalNav, selectedLanguage).map(
-            (item, i) => (
-              <ExternalNavElement
-                item={item}
-                mobile={false}
-                key={i}
-                isExternal={true}
-              />
-            ),
-          )}
+          {translate(organizationNav, selectedLanguage).map((item, i) => (
+            <ExternalNavElement
+              item={item}
+              mobile={false}
+              key={i}
+              isExternal={true}
+            />
+          ))}
           {languages ? (
             <ExternalNavElement
               item={{
                 title: selectedLanguage,
-                childItems: languages.map(lang => {
-                  return {
-                    title: lang.label,
-                    onClick: () => onLanguageSelect(lang.key),
-                  };
-                }),
+                childItems: languages.map(lang => ({
+                  title: lang.label,
+                })),
               }}
               mobile={false}
               isExternal={true}

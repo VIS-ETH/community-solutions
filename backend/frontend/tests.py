@@ -8,7 +8,7 @@ from django.test import override_settings
 from backend.settings import csp_sources, resolve_branding_url
 from testing.tests import ComsolTest
 
-VSETH_VIS_URL = "https://static.vseth.ethz.ch/assets/vseth-1116-vis/config.js"
+VSETH_VIS_URL = "https://static.vseth.ethz.ch/assets/vseth-1116-vis/config-v2.js"
 
 
 class TestResolveBrandingUrl(ComsolTest):
@@ -32,7 +32,7 @@ class TestResolveBrandingUrl(ComsolTest):
     def test_legacy_glob_id(self):
         self.assertEqual(
             resolve_branding_url({"FRONTEND_GLOB_ID": "vseth-0000-vseth"}),
-            "https://static.vseth.ethz.ch/assets/vseth-0000-vseth/config.js",
+            "https://static.vseth.ethz.ch/assets/vseth-0000-vseth/config-v2.js",
         )
 
 
