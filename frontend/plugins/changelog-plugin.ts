@@ -6,6 +6,24 @@ import type { Plugin } from "vite";
 
 const changelogPath = path.resolve(import.meta.dirname, "../../CHANGELOG.md");
 
+const GITLAB_MR_URL =
+  "https://gitlab.ethz.ch/vseth/sip-com-apps/community-solutions/-/merge_requests/";
+const GITLAB_ISSUE_URL =
+  "https://gitlab.ethz.ch/vseth/sip-com-apps/community-solutions/-/work_items/";
+
+function insertGitlabLinks(source: string) {
+  return source
+    .replaceAll(
+      /!(\d{1,4})/g,
+      (_, mrNumber: string) => `[!${mrNumber}](${GITLAB_MR_URL}${mrNumber})`,
+    )
+    .replaceAll(
+      /#(\d{1,4})/g,
+      (_, issueNumber: string) =>
+        `[#${issueNumber}](${GITLAB_ISSUE_URL}${issueNumber})`,
+    );
+}
+
 const VERSION_HEADING = /^(v\S+).*[\s]*$/m;
 const LEVEL_2_HEADING = /^## (.*)$/gm;
 
@@ -32,7 +50,7 @@ function parseVersions(source: string): {
     matches.unshift({
       version,
       title: m[1],
-      content,
+      content: insertGitlabLinks(content),
     });
 
     previousIndex = m.index;

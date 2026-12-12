@@ -6,8 +6,8 @@ All changes to this project are documented here.
 
 ### Important for you
 
-- Mandates replace payments for oral exam transcripts (!711) by Jacques and Luca
-  - Mandates are a promise to upload a transcript. In return, you get immediate access to that category. (!771) by Jacques and Luca
+- Mandates replace payments for oral exam transcripts (!771) by Jacques and Luca
+  - Mandates are a promise to upload a transcript. In return, you get immediate access to that category.
   - This replaces the need for making a deposit.
   - :warning: Accounts with an overdue mandate are blocked until resolved.
 - Resume reading an exam on the page where you left off (!823) by Ebruli
