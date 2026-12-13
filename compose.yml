@@ -31,7 +31,7 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_DB: postgres
     volumes:
-      - ./data/sql:/var/lib/postgresql
+      - ./data/sql:/var/lib/postgresql/19
     ports:
       - "5432:5432"
     healthcheck:
