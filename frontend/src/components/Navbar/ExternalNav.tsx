@@ -93,7 +93,6 @@ const ExternalNavElement: React.FC<Props> = ({
                 target={"_blank"}
                 href={childItem.href}
                 className={clsx(classes.link, classes.childItem, textClassName)}
-                onClick={childItem.onClick}
                 key={i}
                 pl="xs"
                 py="xs"
@@ -114,7 +113,6 @@ const ExternalNavElement: React.FC<Props> = ({
                 // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
                 to={childItem.href!}
                 className={clsx(classes.link, classes.childItem, textClassName)}
-                onClick={childItem.onClick}
                 key={i}
                 pl="xs"
                 py="xs"

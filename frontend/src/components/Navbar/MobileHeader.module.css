@@ -14,7 +14,6 @@
 }
 
 .logo {
-  filter: invert() contrast(234234);
   height: 2rem;
   padding-right: 1.25rem;
 }

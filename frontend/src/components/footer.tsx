@@ -1,5 +1,4 @@
 import React from "react";
-import classes from "./footer.module.css";
 import {
   Anchor,
   Box,
@@ -71,7 +70,6 @@ const Footer: React.FC<FooterProps> = ({
           <Link to={orgHomepage}>
             <img
               height={32}
-              className={classes.visLogo}
               src={logo}
               alt="Logo of the student organization"
             />
