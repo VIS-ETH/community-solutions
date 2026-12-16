@@ -1,6 +1,10 @@
-import { Button, Title } from "@mantine/core";
-import React, { useRef, CSSProperties } from "react";
-import Transition from "react-transition-group/Transition";
+import {
+  Button,
+  type MantineTransition,
+  Title,
+  Transition,
+} from "@mantine/core";
+import React, { CSSProperties } from "react";
 import { IconArrowRight, IconX } from "@tabler/icons-react";
 import { clsx } from "clsx";
 import classes from "./panel-left.module.css";
@@ -13,14 +17,13 @@ interface PanelProps {
   buttonText?: string;
   children?: React.ReactNode;
 }
-const duration = 200;
 
-const transitionStyles = {
-  entering: { transform: "translate(0)" },
-  entered: { transform: "translate(0)" },
-  exiting: { transform: "translate(-100%)" },
-  exited: { transform: "translate(-100%)" },
-  unmounted: { transform: "translate(-100%)" },
+const duration = 500;
+
+const slideFromLeft: MantineTransition = {
+  in: { transform: "translate(0)" },
+  out: { transform: "translate(-100%)" },
+  transitionProperty: "transform",
 };
 
 const Panel: React.FC<PanelProps> = ({
@@ -31,8 +34,6 @@ const Panel: React.FC<PanelProps> = ({
   iconPadding = "1em 0",
   buttonText,
 }) => {
-  const ref = useRef<HTMLDivElement>(null);
-
   return (
     <>
       <div className={classes.panel}>
@@ -53,15 +54,13 @@ const Panel: React.FC<PanelProps> = ({
           </Button>
         </div>
       </div>
-      <Transition in={isOpen} timeout={duration} unmountOnExit nodeRef={ref}>
-        {state => (
-          <div
-            className={classes.panel}
-            style={{
-              ...transitionStyles[state],
-            }}
-            ref={ref}
-          >
+      <Transition
+        mounted={isOpen}
+        transition={slideFromLeft}
+        duration={duration}
+      >
+        {styles => (
+          <div className={classes.panel} style={styles}>
             <div className={classes.modalWrapper}>
               <div className={clsx("modal-content", classes.modal)}>
                 <Title>{header}</Title>

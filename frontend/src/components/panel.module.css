@@ -10,7 +10,6 @@
   max-width: 500px;
   height: 100%;
   box-sizing: border-box;
-  transition: transform 0.5s;
 }
 
 .icon-container {
