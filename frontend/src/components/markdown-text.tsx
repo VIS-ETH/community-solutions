@@ -11,7 +11,6 @@ import "katex/contrib/mhchem/mhchem";
 import "katex/dist/katex.min.css";
 import * as React from "react";
 import { useMemo } from "react";
-import { escapeRegExp } from "lodash-es";
 import CodeBlock from "./code-block";
 import { Alert, Table } from "@mantine/core";
 import ErrorBoundary from "./error-boundary";
@@ -216,7 +215,7 @@ const MarkdownText: React.FC<Props> = ({
   const regex = useMemo(
     () =>
       highlight_matches && highlight_matches.length > 0
-        ? new RegExp(highlight_matches.map(escapeRegExp).join("|"))
+        ? new RegExp(highlight_matches.map(s => RegExp.escape(s)).join("|"))
         : undefined,
     [highlight_matches],
   );
