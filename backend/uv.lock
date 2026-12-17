@@ -168,7 +168,7 @@ requires-dist = [
     { name = "gunicorn", specifier = "==27.0.1" },
     { name = "jwcrypto", specifier = "==1.4.2" },
     { name = "opentelemetry-exporter-otlp", specifier = "==1.36.0" },
-    { name = "opentelemetry-instrumentation-django", specifier = "==0.57b0" },
+    { name = "opentelemetry-instrumentation-django", specifier = ">=0.57b0" },
     { name = "opentelemetry-instrumentation-psycopg", specifier = ">=0.57b0" },
     { name = "opentelemetry-sdk", specifier = "==1.36.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.4" },

@@ -4,5 +4,20 @@
     "config:base",
     "group:allNonMajor",
     ":automergePatch"
+  ],
+  "packageRules": [
+    {
+      "description": "Django minor versions can contain breaking changes; keep them out of the grouped minor PR",
+      "matchDatasources": ["pypi"],
+      "matchPackageNames": ["django"],
+      "matchUpdateTypes": ["minor"],
+      "groupName": null
+    },
+    {
+      "description": "Python minor versions are yearly runtime upgrades; keep them out of the grouped minor PR",
+      "matchDatasources": ["python-version"],
+      "matchUpdateTypes": ["minor"],
+      "groupName": null
+    }
   ]
 }
