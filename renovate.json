@@ -15,7 +15,7 @@
     },
     {
       "description": "Python minor versions are yearly runtime upgrades; keep them out of the grouped minor PR",
-      "matchDatasources": ["python-version"],
+      "matchManagers": ["pyenv"],
       "matchUpdateTypes": ["minor"],
       "groupName": null
     }
