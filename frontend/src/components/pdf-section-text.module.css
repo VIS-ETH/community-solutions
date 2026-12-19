@@ -1,0 +1,11 @@
+.pdf-selectable {
+  transform-origin: left bottom;
+  white-space: pre;
+  margin: 0;
+  display: inline-block;
+
+  &::selection {
+    color: transparent;
+    background: color-mix(in srgb, Highlight 50%, transparent);
+  }
+}

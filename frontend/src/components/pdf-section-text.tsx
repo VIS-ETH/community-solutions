@@ -7,6 +7,7 @@ import type {
 import * as React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PDF from "../pdf/pdf-renderer";
+import styles from "./pdf-section-text.module.css";
 
 const MAX_ITEMS = 1_000;
 
@@ -115,18 +116,9 @@ const PdfTextElement: React.FC<TextElementProps> = ({ item, view, scale }) => {
         overflow: "visible",
       }}
     >
-      <p
-        style={{
-          transformOrigin: "left bottom",
-          whiteSpace: "pre",
-          margin: "0",
-          display: "inline-block",
-        }}
-        ref={divRef}
-      >
+      <div className={styles.pdfSelectable} ref={divRef}>
         {item.str}
-      </p>
-      <span> </span>
+      </div>
     </div>
   );
 };
