@@ -44,11 +44,11 @@ You will need **Docker Compose** to start up any extra services. See the
 [official install instructions](https://docs.docker.com/compose/install/) for
 detailed explanation of how to install Docker.
 
-This will start up required services, like a local postgres and rclone S3 server.
+This will start up required services, like a local postgres, rclone S3 server and Keycloak.
 The first time around this can take a while to start up.
 
 ```sh
-docker compose up postgres rclone create-data-dirs
+docker compose up postgres rclone keycloak create-data-dirs
 ```
 
 Key things to look for:
@@ -108,6 +108,8 @@ yarn start --host
 ```
 
 Website is now accessible at <http://localhost:3000>
+
+Sign in as `student`, `admin` or `denied` (no access). The password is the same as the username.
 
 ---
 
@@ -206,6 +208,24 @@ since other hosts are blocked by the Content Security Policy.
 
 Only point `FRONTEND_BRANDING_URL` at a host you trust as the script runs on every page and its host is
 added to the Content Security Policy.
+
+---
+
+## Sign-in
+
+Sign-in works with any OpenID Connect provider. Choose which ID token claims decide who gets in and who is an admin:
+
+```bash
+OIDC_ACCESS_CLAIM=<claim>
+OIDC_ACCESS_VALUES=<value>,<value>
+OIDC_ADMIN_CLAIM=<claim>
+OIDC_ADMIN_VALUES=<value>,<value>
+```
+
+Use dots for nested claims, e.g. `resource_access.{client_id}.roles`. Without an access claim, everyone the provider signs in gets in.
+Set `OIDC_SCOPES` if your claims need more than `openid profile`. An `email` claim only counts if it is verified.
+See [`.env.development`](backend/.env.development) for the other settings and the
+[VSETH guide](docs/vseth.md) for using the VSETH login.
 
 ---
 

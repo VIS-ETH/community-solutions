@@ -1,9 +1,7 @@
-import logging
-
 from jwcrypto.jwk import JWK
 from jwcrypto.jwt import JWT
 
-from testing.tests import ComsolTest, get_token
+from testing.tests import ComsolTest
 
 with open("testing/jwtRS256.key", "rb") as f:
     private_key_data = f.read()
@@ -91,8 +89,9 @@ class TestJWT(ComsolTest):
         token = JWT(
             header={"alg": "RS256", "typ": "JWT", "kid": invalid_key.key_id},
             claims={
+                "aud": "test-client",
                 "sub": sub,
-                "resource_access": {"group": {"roles": roles}},
+                "resource_access": {"test-client": {"roles": roles}},
                 "scope": "openid profile",
                 "website": "https://www.vis.ethz.ch",
                 "home_organization": "ethz.ch",
@@ -120,8 +119,9 @@ class TestJWT(ComsolTest):
         token = JWT(
             header={"alg": "PS256", "typ": "JWT", "kid": key.key_id},
             claims={
+                "aud": "test-client",
                 "sub": sub,
-                "resource_access": {"group": {"roles": roles}},
+                "resource_access": {"test-client": {"roles": roles}},
                 "scope": "openid profile",
                 "website": "https://www.vis.ethz.ch",
                 "home_organization": "ethz.ch",
@@ -149,8 +149,9 @@ class TestJWT(ComsolTest):
         token = JWT(
             header={"alg": "RS256", "typ": "JWT", "kid": key.key_id},
             claims={
+                "aud": "test-client",
                 "sub": sub,
-                "resource_access": {"group": {"roles": roles}},
+                "resource_access": {"test-client": {"roles": roles}},
                 "scope": "openid profile",
                 "website": "https://www.vis.ethz.ch",
                 "home_organization": "ethz.ch",
@@ -169,46 +170,6 @@ class TestJWT(ComsolTest):
 
 
 class TestAuth(ComsolTest):
-    def test_empty_preferred_username(self):
-        token = get_token(
-            {
-                "sub": "42",
-                "username": "",
-                "given_name": "Jonas",
-                "family_name": "Schneider",
-                "admin": True,
-                "displayname": "Jonas Schneider",
-            }
-        )
-        logging.disable(logging.CRITICAL)
-        response = self.client.get(
-            "/api/notification/unreadcount/", headers={"authorization": token}
-        )
-        logging.disable(logging.NOTSET)
-        self.assertEqual(response.status_code, 403)
-
-    def test_no_preferred_username(self):
-        token = JWT(
-            header={"alg": "RS256", "typ": "JWT", "kid": key.key_id},
-            claims={
-                "sub": "424242",
-                "resource_access": {"group": {"roles": ["admin"]}},
-                "scope": "openid profile",
-                "website": "https://www.vis.ethz.ch",
-                "name": "Given Family",
-                "given_name": "given_name",
-                "family_name": "family_name",
-            },
-        )
-        token.make_signed_token(key)
-        token_str = "Bearer " + token.serialize()
-        logging.disable(logging.CRITICAL)
-        response = self.client.get(
-            "/api/notification/unreadcount/", headers={"authorization": token_str}
-        )
-        logging.disable(logging.NOTSET)
-        self.assertEqual(response.status_code, 403)
-
     def test_get_logout(self):
         user = self.nonAdminUsers[0]
         self.login_as(user)

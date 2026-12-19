@@ -15,7 +15,6 @@ set -euo pipefail
   SIP_POSTGRES_DB_PORT=6432
   SIP_POSTGRES_DB_USER=pgbouncer-community-solutions
   SIP_POSTGRES_DB_PW=""
-  ALLOWED_HOSTS="${ALLOWED_HOMEORGS:-ethz.ch}"
   prometheus_multiproc_dir=/dev/shm
   set +a
 

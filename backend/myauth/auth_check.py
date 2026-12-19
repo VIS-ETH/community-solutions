@@ -20,7 +20,7 @@ def has_admin_rights(request):
         return True
     if request.simulate_nonadmin:
         return False
-    return "admin" in request.roles
+    return request.is_admin
 
 
 @func_cache.cache(60)

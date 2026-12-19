@@ -43,10 +43,6 @@ export function authenticated(expires = getAuthenticationExpiry().token) {
   return expires !== undefined;
 }
 
-const encodeScopes = (...scopes: string[]) => scopes.join(" ");
-
-const scopes = encodeScopes("profile", "openid");
-
 // Includes path, hash, search params
 function locationToPath() {
   return location.pathname + location.search + location.hash;
@@ -55,7 +51,6 @@ function locationToPath() {
 export function login(redirectUrl?: string) {
   location.href = getAuthLoginUrl({
     rd: redirectUrl ?? locationToPath(),
-    scope: scopes,
   });
 }
 
@@ -85,9 +80,7 @@ export function refreshToken() {
   if (refreshRequest !== undefined) {
     return refreshRequest;
   }
-  const refreshUrl = getAuthRefreshUrl({
-    scope: scopes,
-  });
+  const refreshUrl = getAuthRefreshUrl();
   refreshRequest = fetch(refreshUrl, {
     headers: getHeaders(),
   }).then(req => {

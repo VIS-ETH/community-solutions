@@ -2,7 +2,7 @@ import datetime as dt
 import logging
 from base64 import b64decode, b64encode, urlsafe_b64encode
 from hashlib import sha256
-from secrets import token_bytes
+from secrets import token_bytes, token_urlsafe
 from urllib.parse import urlencode
 
 import requests
@@ -11,14 +11,18 @@ from django.http import HttpRequest
 from django.http.response import (
     HttpResponse,
     HttpResponseBadRequest,
+    HttpResponseRedirect,
     HttpResponseServerError,
 )
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_protect
+from jwcrypto.common import JWException
 from ninja import Cookie, Form, P, Query, Router, Schema
 
 from myauth import auth_check
+from myauth.auth_backend import InvalidTokenException, decode_id_token
+from myauth.claims import has_access
 from users.api import UserSchema
 
 logger = logging.getLogger(__name__)
@@ -111,7 +115,6 @@ def compute_hash(value: bytes):
 def login(
     request: HttpRequest,
     response: HttpResponse,
-    scope: str = "",
     redirect_url: Query[str, P(alias="rd")] = "/",  # ty: ignore[invalid-type-form, invalid-type-arguments]
 ):
     # Check whether the redirect url is allowed: Only allow redirects to the same application
@@ -125,13 +128,17 @@ def login(
     # from the server to prevent CSRF attacks
     nonce = token_bytes(32)
 
+    verifier = token_urlsafe(32)
+
     state = encode_state(nonce, redirect_url)
     query_params = {
         "response_type": "code",
         "client_id": settings.OAUTH2_CLIENT_ID,
         "redirect_uri": redirect_url_from_host(request.get_host()),
-        "scope": scope,
+        "scope": settings.OIDC_SCOPES,
         "state": state,
+        "code_challenge": compute_hash(verifier.encode()),
+        "code_challenge_method": "S256",
     }
 
     # We only need to store the nonce in the cookie, we can trust the AP to correctly
@@ -147,13 +154,37 @@ def login(
     # httponly doesn't really matter - this is only used by us (RP) to verify that the callback
     # comes from our chosen OP
     response.set_cookie("nonce", nonce_cookie, httponly=True, samesite="Lax")
+    response.set_cookie(
+        "pkce_verifier",
+        verifier,
+        httponly=True,
+        samesite="Lax",
+        secure=settings.SECURE,
+    )
     response.headers["Location"] = url + "?" + urlencode(query_params)
     return response
 
 
+def read_id_token(token_response):
+    try:
+        claims = decode_id_token(token_response["id_token"])
+        float(claims["exp"])
+        return claims
+    except (
+        InvalidTokenException,
+        JWException,
+        KeyError,
+        OSError,
+        TypeError,
+        ValueError,
+    ):
+        logger.exception("OP returned no usable ID token")
+        return None
+
+
 # set_token_cookies extracts the tokens from token_response and saves them
 # in cookies
-def set_token_cookies(response: HttpResponse, token_response):
+def set_token_cookies(response: HttpResponse, token_response, claims):
     token_type: str = token_response["token_type"]
 
     if token_type.lower() != "bearer":
@@ -161,19 +192,13 @@ def set_token_cookies(response: HttpResponse, token_response):
 
     now = dt.datetime.now()
 
-    # Extract expiration time without decoding the token - this is only used by the
-    # client and thus isn't relevant for security
-    if "expires_in" in token_response:
-        expires_in: str = token_response["expires_in"]
-        expires = now + dt.timedelta(seconds=float(expires_in))
-        response.set_cookie(
-            "token_expires", str(expires.timestamp()), httponly=False, samesite="Lax"
-        )
-
-    access_token = token_response["access_token"]
     response.set_cookie(
-        "access_token",
-        access_token,
+        "token_expires", str(float(claims["exp"])), httponly=False, samesite="Lax"
+    )
+
+    response.set_cookie(
+        "id_token",
+        token_response["id_token"],
         httponly=True,
         samesite="Strict" if settings.SECURE else "Lax",
         secure=settings.SECURE,
@@ -224,14 +249,15 @@ def auth_callback(
     code: str | None = None,
     state: str | None = None,
     nonce_cookie: Cookie[str | None, P(alias="nonce")] = None,  # ty: ignore[invalid-type-arguments, invalid-type-form]
+    pkce_verifier: Cookie[str | None] = None,
 ):
     # E.g. https://exams.vis.ethz.ch/api/auth/callback?error=invalid_scope&error_description=Invalid+scopes:+profile+openid+badscope
     if error:
         return HttpResponseBadRequest(f"{error}: {error_description}")
 
     # Check whether all relevant parameters exist
-    if code is None or state is None or nonce_cookie is None:
-        return HttpResponseBadRequest("code, state or nonce cookie not provided")
+    if code is None or state is None or nonce_cookie is None or pkce_verifier is None:
+        return HttpResponseBadRequest("code, state or login cookies not provided")
 
     # Reverse encoding, check validity of nonce
     query_nonce, redirect_url = decode_state(state)
@@ -245,6 +271,7 @@ def auth_callback(
         data={
             "client_id": settings.OAUTH2_CLIENT_ID,
             "code": code,
+            "code_verifier": pkce_verifier,
             "grant_type": "authorization_code",
             "redirect_uri": redirect_url_from_host(request.get_host()),
             "client_secret": settings.OAUTH2_CLIENT_SECRET,
@@ -260,9 +287,18 @@ def auth_callback(
             + (": " + res["error_description"] if "error_description" in res else "")
         )
 
+    claims = read_id_token(res)
+    if claims is None:
+        return HttpResponseServerError("Unable to verify the ID token")
+    if not has_access(claims):
+        return HttpResponseRedirect(
+            "/blocked/?" + urlencode({"reason": "Access denied."})
+        )
+
     response.status_code = 302
-    set_token_cookies(response, res)
+    set_token_cookies(response, res, claims)
     response.delete_cookie("nonce")
+    response.delete_cookie("pkce_verifier")
 
     # redirect back to the location that was used in login
     response.headers["Location"] = redirect_url
@@ -281,7 +317,6 @@ def refresh(
     request: HttpRequest,
     response: HttpResponse,
     refresh_token: Cookie[str],
-    scope: str = "",
     refresh_expires: Cookie[str | None] = None,
 ):
     if refresh_expires:
@@ -298,7 +333,6 @@ def refresh(
             "client_secret": settings.OAUTH2_CLIENT_SECRET,
             "refresh_token": refresh_token,
             "grant_type": "refresh_token",
-            "scope": scope,
         },
         headers={"Accept": "application/json"},
     ) as r:
@@ -315,7 +349,10 @@ def refresh(
             + (": " + res["error_description"] if "error_description" in res else "")
         )
 
-    set_token_cookies(response, res)
+    claims = read_id_token(res)
+    if claims is None:
+        return HttpResponse("Refresh failed", status=403)
+    set_token_cookies(response, res, claims)
 
     return response
 

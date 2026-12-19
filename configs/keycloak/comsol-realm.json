@@ -1,0 +1,121 @@
+{
+  "realm": "comsol",
+  "enabled": true,
+  "displayName": "ComSol local development",
+  "sslRequired": "none",
+  "roles": {
+    "client": {
+      "comsol": [{ "name": "access" }, { "name": "admin" }]
+    }
+  },
+  "clients": [
+    {
+      "clientId": "comsol",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "comsol-local-secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "redirectUris": [
+        "http://localhost:3000/api/auth/callback",
+        "http://localhost:8080/api/auth/callback",
+        "http://localhost:8081/api/auth/callback"
+      ],
+      "defaultClientScopes": ["profile"],
+      "protocolMappers": [
+        {
+          "name": "comsol_roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-client-role-mapper",
+          "config": {
+            "usermodel.clientRoleMapping.clientId": "comsol",
+            "claim.name": "comsol_roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "clientScopes": [
+    {
+      "name": "profile",
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "name": "preferred_username",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "config": {
+            "user.attribute": "username",
+            "claim.name": "preferred_username",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "false"
+          }
+        },
+        {
+          "name": "given_name",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "config": {
+            "user.attribute": "firstName",
+            "claim.name": "given_name",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "false"
+          }
+        },
+        {
+          "name": "family_name",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "config": {
+            "user.attribute": "lastName",
+            "claim.name": "family_name",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "a1fd404a-1c41-41c6-93ee-c1196ac61e77",
+      "username": "student",
+      "enabled": true,
+      "firstName": "Sam",
+      "lastName": "Student",
+      "email": "student@example.test",
+      "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "student", "temporary": false }],
+      "clientRoles": { "comsol": ["access"] }
+    },
+    {
+      "id": "f5e25f85-b50e-4098-8fbb-9bfb6ee3a105",
+      "username": "admin",
+      "enabled": true,
+      "firstName": "Alex",
+      "lastName": "Admin",
+      "email": "admin@example.test",
+      "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "admin", "temporary": false }],
+      "clientRoles": { "comsol": ["access", "admin"] }
+    },
+    {
+      "id": "0d4d94e9-2d8b-41f8-ae11-7564f541bb73",
+      "username": "denied",
+      "enabled": true,
+      "firstName": "Dana",
+      "lastName": "Denied",
+      "email": "denied@example.test",
+      "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "denied", "temporary": false }]
+    }
+  ]
+}

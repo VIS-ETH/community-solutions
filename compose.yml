@@ -43,6 +43,31 @@ services:
       create-data-dirs:
         condition: service_completed_successfully
 
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3
+    command: start-dev --import-realm
+    environment:
+      KC_HOSTNAME: http://localhost:8180
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: keycloak
+      KC_BOOTSTRAP_ADMIN_PASSWORD: keycloak
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - ./configs/keycloak/comsol-realm.json:/opt/keycloak/data/import/comsol-realm.json:ro
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/localhost/9000 &&
+          printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3 &&
+          read -r protocol status rest <&3 && [[ $$status == 200 ]]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
   community-solutions:
     build:
       target: backend-hotreload
@@ -76,6 +101,8 @@ services:
       postgres:
         condition: service_healthy
       rclone:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
 
   react-frontend:

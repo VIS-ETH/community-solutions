@@ -2,7 +2,7 @@ import json
 import logging
 from typing import TypedDict
 
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.test.client import BOUNDARY, MULTIPART_CONTENT, encode_multipart
 from jwcrypto.jwk import JWK
 from jwcrypto.jwt import JWT
@@ -28,8 +28,9 @@ def get_token(user):
     token = JWT(
         header={"alg": "RS256", "typ": "JWT", "kid": key.key_id},
         claims={
+            "aud": "test-client",
             "sub": sub,
-            "resource_access": {"group": {"roles": roles}},
+            "resource_access": {"test-client": {"roles": roles}},
             "scope": "openid profile",
             "website": "https://www.vis.ethz.ch",
             "home_organization": "ethz.ch",
@@ -53,6 +54,13 @@ class ComsolTestUser(TypedDict):
     displayname: str
 
 
+@override_settings(
+    OAUTH2_CLIENT_ID="test-client",
+    OIDC_ACCESS_CLAIM="home_organization",
+    OIDC_ACCESS_VALUES={"ethz.ch"},
+    OIDC_ADMIN_CLAIM="resource_access.{client_id}.roles",
+    OIDC_ADMIN_VALUES={"admin"},
+)
 class ComsolTest(TestCase):
     nonAdminUsers: list[ComsolTestUser] = []
     adminUsers: list[ComsolTestUser] = []

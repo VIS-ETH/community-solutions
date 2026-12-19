@@ -70,10 +70,12 @@ env:
     secret:
       key: frontend-document-download-safe-extensions
       create: provided
-  - name: "RUNTIME_FRONTEND_KEYCLOAK_URL"
-    value: https://auth.vseth.ethz.ch/auth
-  - name: "RUNTIME_FRONTEND_KEYCLOAK_REALM"
-    value: VSETH
+  - name: "OIDC_JWKS_URL"
+    value: https://auth.vseth.ethz.ch/auth/realms/VSETH/protocol/openid-connect/certs
+  - name: "OIDC_ADMIN_CLAIM"
+    value: "resource_access.{client_id}.roles"
+  - name: "OIDC_ADMIN_VALUES"
+    value: admin
   - name: "BANNED_USERS"
     secret:
       key: banned-users

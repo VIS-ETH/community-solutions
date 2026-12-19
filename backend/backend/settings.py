@@ -19,6 +19,7 @@ from string import ascii_letters, digits
 from urllib.parse import urlsplit
 
 import yaml
+from django.core.exceptions import ImproperlyConfigured
 from django.utils.csp import CSP
 from jwcrypto.jwk import JWK, JWKSet
 
@@ -85,16 +86,6 @@ def csp_sources(url: str) -> list[str]:
 FRONTEND_BRANDING_URL = resolve_branding_url(os.environ)
 # Must be trusted: added to the CSP.
 _branding_csp_sources = csp_sources(FRONTEND_BRANDING_URL)
-
-# The following config settings configure the config with which a keycloak js client instance is
-# constructed in the React frontend.
-COMSOL_FRONTEND_KEYCLOAK_URL = os.environ.get(
-    "FRONTEND_KEYCLOAK_URL", "https://auth.vseth.ethz.ch/auth"
-)
-COMSOL_FRONTEND_KEYCLOAK_REALM = os.environ.get("FRONTEND_KEYCLOAK_REALM", "VSETH")
-COMSOL_FRONTEND_KEYCLOAK_CLIENT_ID = os.environ.get(
-    "SIP_AUTH_OIDC_CLIENT_ID", "vis-community-solutions"
-)
 
 # Things can go wrong here, but server should crash
 announcements = yaml.safe_load(os.environ.get("FRONTEND_ANNOUNCEMENTS", "")) or []
@@ -181,17 +172,31 @@ OAUTH2_AUTH_URL = os.environ.get("SIP_AUTH_OIDC_AUTH_ENDPOINT", "")
 OIDC_JWKS_URL = (
     pub_key_set_url
     if TESTING
-    else os.environ.get(
-        "SIP_AUTH_OIDC_JWKS_URL",
-        "https://auth.vseth.ethz.ch/auth/realms/VSETH/protocol/openid-connect/certs",
-    )
+    else os.environ.get("OIDC_JWKS_URL") or os.environ.get("SIP_AUTH_OIDC_JWKS_URL", "")
 )
+OIDC_SCOPES = os.environ.get("OIDC_SCOPES") or "openid profile"
+
+
+def _claim_rule(name):
+    claim = os.environ.get(f"OIDC_{name}_CLAIM", "").strip()
+    values = os.environ.get(f"OIDC_{name}_VALUES", "").split(",")
+    values = {value.strip() for value in values if value.strip()}
+    if bool(claim) != bool(values):
+        raise ImproperlyConfigured(
+            f"Set both OIDC_{name}_CLAIM and OIDC_{name}_VALUES or neither"
+        )
+    return claim, values
+
+
+OIDC_ACCESS_CLAIM, OIDC_ACCESS_VALUES = _claim_rule("ACCESS")
+OIDC_ADMIN_CLAIM, OIDC_ADMIN_VALUES = _claim_rule("ADMIN")
+if os.environ.get("ALLOWED_HOMEORGS") and not OIDC_ACCESS_CLAIM:
+    raise ImproperlyConfigured(
+        "ALLOWED_HOMEORGS was replaced by OIDC_ACCESS_CLAIM and OIDC_ACCESS_VALUES"
+    )
 
 JWT_VERIFY_SIGNATURE = (
     os.environ.get("RUNTIME_JWT_VERIFY_SIGNATURE", "TRUE") != "FALSE" or not DEBUG
-)
-JWT_RESOURCE_GROUP = (
-    "group" if TESTING else os.environ.get("SIP_AUTH_OIDC_CLIENT_ID", "")
 )
 
 CNAMES = os.environ.get("SIP_INGRESS_HTTP_DEFAULT_CNAMES", "")
@@ -202,12 +207,7 @@ DEPLOYMENT_DOMAINS = [PRIMARY_DEPLOYMENT_DOMAIN] + (
     [] if CNAMES == "" else CNAMES.split(" ")
 )
 
-BANNED_USERS = os.environ.get("BANNED_USERS", "").split(",")
-# Keep only non-empty values so that if env var is "", we should allow
-# any homeorg ([]), not restrict access to the empty string org ([""]).
-ALLOWED_HOMEORGS = [
-    org for org in os.environ.get("ALLOWED_HOMEORGS", "").split(",") if org
-]
+BANNED_USERS = [user for user in os.environ.get("BANNED_USERS", "").split(",") if user]
 
 ALLOWED_HOSTS = []
 REAL_ALLOWED_HOSTS = []
@@ -258,7 +258,6 @@ SECURE_CSP = {
     "connect-src": [
         CSP.SELF,
         *_branding_csp_sources,
-        "https://auth.vseth.ethz.ch",
         S3_ENDPOINT_URL,
     ]
     + ([FARO_URL] if FARO_URL else []),

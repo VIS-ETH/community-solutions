@@ -362,7 +362,7 @@ const App: React.FC = () => {
           to continue.
         </Text>
         <Button size="lg" onClick={() => login()}>
-          Sign in with AAI
+          Sign in
         </Button>
       </Modal>
       <DebugContext value={debugOptions}>

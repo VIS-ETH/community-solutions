@@ -1,8 +1,10 @@
 import json
 import logging
+import re
 import urllib.request
 from datetime import UTC, datetime
-from typing import Any, cast
+from secrets import token_hex
+from typing import cast
 from urllib.parse import urlencode
 
 from django.conf import settings
@@ -17,6 +19,7 @@ from jwcrypto.jwt import JWT, JWTMissingKey
 
 from frontend import views as frontend_views
 from mandates.models import Mandate
+from myauth.claims import has_access, is_global_admin
 from myauth.models import MyUser, Profile
 from util.func_cache import cache
 
@@ -25,8 +28,7 @@ logger = logging.getLogger(__name__)
 
 class AuthHttpRequest(HttpRequest):
     simulate_nonadmin: bool
-    claims: dict[str, Any]
-    roles: list[str]
+    is_admin: bool
     user: MyUser | None  # ty: ignore[invalid-attribute-override]
 
 
@@ -45,23 +47,39 @@ def get_key_set():
     return key_set
 
 
-class NoUsernameException(Exception):
-    def __init__(self, givenName, familyName, sub):
-        super().__init__()
-        self.givenName = givenName
-        self.familyName = familyName
-        self.sub = sub
-
-
-class InvalidHomeOrganizationException(Exception):
+class InvalidTokenException(Exception):
     pass
 
 
-class InvalidTokenTimeException(Exception):
-    pass
+def decode_id_token(encoded):
+    token = JWT()
+    token.deserialize(encoded, get_key_set())
+    claims = token.claims
+    if type(claims) is str:
+        claims = json.loads(claims)
+
+    audience = claims.get("aud")
+    if not isinstance(audience, list):
+        audience = [audience]
+    if settings.OAUTH2_CLIENT_ID not in audience:
+        raise InvalidTokenException("Issued for another client")
+    if claims.get("azp", settings.OAUTH2_CLIENT_ID) != settings.OAUTH2_CLIENT_ID:
+        raise InvalidTokenException("Issued to another client")
+
+    now = datetime.now(UTC).timestamp()
+    if "exp" in claims and claims["exp"] < now:
+        raise InvalidTokenException("Expired")
+    if "nbf" in claims and claims["nbf"] > now + 30:
+        raise InvalidTokenException("Not before invalid")
+    return claims
 
 
 def generate_unique_username(preferred_username):
+    if not re.fullmatch(
+        r"[\w.@+-]{1,140}", preferred_username
+    ) or preferred_username in {".", ".."}:
+        preferred_username = f"user-{token_hex(4)}"
+
     def exists(username):
         return MyUser.objects.filter(username=username).exists()
 
@@ -73,10 +91,42 @@ def generate_unique_username(preferred_username):
     return preferred_username + str(suffix)
 
 
+def get_or_create_user(claims):
+    def text(name):
+        value = claims.get(name)
+        return value.strip()[:150] if isinstance(value, str) else ""
+
+    sub = claims["sub"]
+    username = text("preferred_username")
+    first_name = text("given_name")
+    last_name = text("family_name")
+
+    user = MyUser.objects.filter(profile__sub=sub).first()
+    if user is None:
+        # Accounts from before profiles existed
+        user = MyUser.objects.filter(username=username, profile__isnull=True).first()
+        if user is None:
+            user = MyUser.objects.create(
+                username=generate_unique_username(username),
+                first_name=first_name,
+                last_name=last_name,
+            )
+        Profile.objects.create(user=user, sub=sub)
+        return user
+
+    first_name = first_name or user.first_name
+    last_name = last_name or user.last_name
+    if (first_name, last_name) != (user.first_name, user.last_name):
+        user.first_name = first_name
+        user.last_name = last_name
+        user.save()
+    return user
+
+
 def add_auth(request: HttpRequest):
     request = cast(AuthHttpRequest, request)
     request.user = None
-    request.roles = []
+    request.is_admin = False
     headers = request.headers
     request.simulate_nonadmin = "SimulateNonAdmin" in headers
 
@@ -91,89 +141,26 @@ def add_auth(request: HttpRequest):
         encoded = auth.split(" ")[1]
 
     # Auth header takes preference over cookie
-    if encoded is None and "access_token" in request.COOKIES:
-        encoded = request.COOKIES["access_token"]
+    if encoded is None and "id_token" in request.COOKIES:
+        encoded = request.COOKIES["id_token"]
 
     if encoded is not None:
-        token = JWT()
-        key_set = get_key_set()
-        # deserialize will raise an error if the encoded token is not valid / isn't signed correctly
-        # it does however not validate any claims
-        token.deserialize(encoded, key_set)
-        claims = token.claims
-        # claims can be a string - we ensure that it is a parsed json object here
-        if type(claims) is str:
-            claims = json.loads(claims)
-
-        request.claims = claims
-
-        # Keycloak hands us the exp timestamp in UTC. So we should also get our
-        # local time in UTC here.
-        now = datetime.now(UTC).timestamp()
-        # Validate "nbf" (Not Before) Claim if present
-        if "exp" in claims and claims["exp"] < now:
-            raise InvalidTokenTimeException("Expired")
-        # Validate "exp" (Expiration Time) Claim if present
-        if "nbf" in claims and claims["nbf"] > now:
-            raise InvalidTokenTimeException("Not before invalid")
-
-        sub = claims["sub"]
-        if "preferred_username" not in claims or len(claims["preferred_username"]) == 0:
-            raise NoUsernameException(claims["given_name"], claims["family_name"], sub)
-        preferred_username = claims["preferred_username"]
-        if preferred_username in settings.BANNED_USERS:
-            raise PermissionDenied("User is banned.")
-        if Mandate.user_has_any_nongrace_overdue_mandates(preferred_username):
-            raise PermissionDenied("User has overdue mandates.")
-        home_organization = claims["home_organization"]
-        if (
-            settings.ALLOWED_HOMEORGS
-            and home_organization not in settings.ALLOWED_HOMEORGS
-        ):
-            raise InvalidHomeOrganizationException()
-        roles = (
-            claims["resource_access"][settings.JWT_RESOURCE_GROUP]["roles"]
-            if "resource_access" in claims
-            else []
-        )
-        if settings.IS_PREVIEW:
-            roles = ["admin"]
-        request.roles = roles
+        claims = decode_id_token(encoded)
+        if not has_access(claims):
+            raise PermissionDenied("Access denied.")
 
         with transaction.atomic():
-            existing_user = MyUser.objects.filter(profile__sub=sub).first()
-            if existing_user is not None:
-                request.user = existing_user
-                changed = False
+            user = get_or_create_user(claims)
+            if (
+                user.username in settings.BANNED_USERS
+                or claims.get("preferred_username") in settings.BANNED_USERS
+            ):
+                raise PermissionDenied("User is banned.")
+            if Mandate.user_has_any_nongrace_overdue_mandates(user.username):
+                raise PermissionDenied("User has overdue mandates.")
 
-                if claims["given_name"] != existing_user.first_name:
-                    changed = True
-                    existing_user.first_name = claims["given_name"]
-
-                if claims["family_name"] != existing_user.last_name:
-                    changed = True
-                    existing_user.last_name = claims["family_name"]
-
-                if changed:
-                    existing_user.save()
-            else:
-                old_existing_user = MyUser.objects.filter(
-                    username=preferred_username
-                ).first()
-                if old_existing_user is not None:
-                    Profile.objects.create(user=old_existing_user, sub=sub)
-                    request.user = old_existing_user
-
-                else:
-                    user = MyUser()
-                    user.first_name = claims["given_name"]
-                    user.last_name = claims["family_name"]
-                    user.username = generate_unique_username(preferred_username)
-                    user.save()
-
-                    Profile.objects.create(user=user, sub=sub)
-
-                    request.user = user
+        request.user = user
+        request.is_admin = settings.IS_PREVIEW or is_global_admin(claims)
 
 
 def is_blockable_page(request: HttpRequest):
@@ -211,20 +198,9 @@ def AuthenticationMiddleware(get_response):
         except JWTMissingKey:
             logger.warning("jwt missing key detected")
 
-        except InvalidHomeOrganizationException:
-            logger.warning("invalid home organization detected")
+        except InvalidTokenException as err:
+            logger.info("invalid token: %s", err)
 
-        except InvalidTokenTimeException as err:
-            logger.info("invalid token time: %s", err)
-
-        except NoUsernameException as err:
-            logger.warning(
-                "received jwt without preferred_username set: givenName: %s, familyName: %s, sub: %s",
-                err.givenName,
-                err.familyName,
-                err.sub,
-            )
-            block_reason = "No username set."
         except PermissionDenied as err:
             logger.warning("permission denied: %s", err)
             block_reason = str(err)

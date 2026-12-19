@@ -22,5 +22,7 @@ services:
         condition: service_healthy
       rclone:
         condition: service_healthy
+      keycloak:
+        condition: service_healthy
 
   react-frontend: !reset

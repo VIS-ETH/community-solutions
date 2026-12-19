@@ -22,9 +22,7 @@ class MyUser(User):
         payment_set: RelatedManager[Payment]  # payments.Payment.user
 
     def displayname(self):
-        if not self.first_name:
-            return self.last_name
-        return self.first_name + " " + self.last_name
+        return self.get_full_name() or self.username
 
     def has_paid(self):
         return any(x.valid() for x in self.payment_set.all())

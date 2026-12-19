@@ -21,7 +21,7 @@ const LoginOverlay: React.FC = () => {
           Please Sign in
         </Text>
         <Button size="lg" variant="outline" onClick={() => login()}>
-          Sign in with AAI
+          Sign in
         </Button>
       </div>
     </Flex>

@@ -1,7 +1,6 @@
-from django.db.models import F, IntegerField, Q, Value
-from django.db.models import Value as V
+from django.db.models import F, IntegerField, Value
 from django.db.models.expressions import Case, When
-from django.db.models.functions import Concat
+from django.db.models.functions import Concat, Trim
 from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 
@@ -38,11 +37,8 @@ def get_user_scores(user, res):
 def get_scoreboard_top(scoretype, limit):
     users = MyUser.objects.annotate(
         displayName=Case(
-            When(
-                Q(first_name__isnull=True),
-                "last_name",
-            ),
-            default=Concat("first_name", V(" "), "last_name"),
+            When(first_name="", last_name="", then="username"),
+            default=Trim(Concat("first_name", Value(" "), "last_name")),
         ),
         rank=F("scores__id"),
         # Constant value
