@@ -4827,7 +4827,7 @@ __metadata:
     prettier: "npm:^3.1.0"
     react: "npm:^19.2.5"
     react-dom: "npm:^19.2.5"
-    react-image-crop: "npm:^11.0.10"
+    react-image-crop: "npm:^12.0.0"
     react-markdown: "npm:^10.1.0"
     react-router-dom: "npm:^7.14.2"
     react-syntax-highlighter: "npm:^16.1.1"
@@ -7721,12 +7721,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-image-crop@npm:^11.0.10":
-  version: 11.0.10
-  resolution: "react-image-crop@npm:11.0.10"
+"react-image-crop@npm:^12.0.0":
+  version: 12.0.0
+  resolution: "react-image-crop@npm:12.0.0"
   peerDependencies:
     react: ">=16.13.1"
-  checksum: 10c0/2c2c7066c3a51838fc074a4a125ee2063170e01c26e3b1c8fc8b66155cf7ef576b5747089b4f365ce9dd2728794c39f57643b37eb78116e9db3f4b6299d3f682
+  checksum: 10c0/37a384fea11957782678b3ab9788b3d16e4612ebb0ae29e3746e964c0c3832322af1089dffe27b11439026a1cc789431434dcf936d716b7482a97ae389279b6d
   languageName: node
   linkType: hard
 
