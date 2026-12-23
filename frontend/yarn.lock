@@ -7722,11 +7722,11 @@ __metadata:
   linkType: hard
 
 "react-image-crop@npm:^12.0.0":
-  version: 12.0.0
-  resolution: "react-image-crop@npm:12.0.0"
+  version: 12.0.1
+  resolution: "react-image-crop@npm:12.0.1"
   peerDependencies:
     react: ">=16.13.1"
-  checksum: 10c0/37a384fea11957782678b3ab9788b3d16e4612ebb0ae29e3746e964c0c3832322af1089dffe27b11439026a1cc789431434dcf936d716b7482a97ae389279b6d
+  checksum: 10c0/57595f027e5367f754912ee8569765267bf8d288b2105b3fc5ef066585a8e12cf9827016d24e69cff601be93f30f21e61b17fd047dfa4d96047f7cb7785e22f7
   languageName: node
   linkType: hard
 
