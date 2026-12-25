@@ -481,3 +481,30 @@ class TestUpdateDocumentFileContent(ComsolTestDocumentData):
             status_code=403,
         )
         self.assertEqual(res, {"err": "invalid authorization token"})
+
+
+class TestDocumentCleanup(ComsolTestDocumentData):
+    def setUp(self, call_my_setup=True):
+        super().setUp(call_my_setup=False)
+
+        self.document = self.documents[0]
+        # Author of the document
+        self.login_as(self.nonAdminUsers[0])
+
+        if call_my_setup:
+            self.mySetUp()
+
+    def test_deleting_custom_document_type(self):
+        document = self.document
+        document_type = document.document_type = DocumentType(
+            display_name="New Document Type"
+        )
+        document_type.save()
+        document.save()
+
+        self.delete(f"/api/document/{document.author.username}/{document.slug}/")
+
+        self.assertFalse(Document.objects.filter(id=document.id).exists())
+        self.assertFalse(
+            DocumentType.objects.filter(display_name="New Document Type").exists()
+        )
