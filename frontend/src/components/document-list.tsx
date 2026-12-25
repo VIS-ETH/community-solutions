@@ -18,20 +18,20 @@ interface Props {
 // into a record<document-type, documents[]>
 function splitDocuments(
   documents: DocumentSchema[],
-): Record<string, readonly DocumentSchema[]> {
-  const grouped: Record<string, DocumentSchema[]> = {};
-  for (const document of documents) {
-    grouped[document.document_type] ??= [];
-    grouped[document.document_type].push(document);
-  }
+): Map<string, readonly DocumentSchema[]> {
+  documents = documents.toSorted(
+    (a, b) =>
+      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+      b.like_count! - a.like_count! ||
+      a.display_name.localeCompare(b.display_name),
+  );
 
-  for (const documents of Object.values(grouped)) {
-    documents.sort(
-      (a, b) =>
-        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-        b.like_count! - a.like_count! ||
-        a.display_name.localeCompare(b.display_name),
-    );
+  const grouped = new Map<string, DocumentSchema[]>();
+  for (const document of documents) {
+    const dt = document.document_type;
+    if (!grouped.has(dt)) grouped.set(dt, []);
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    grouped.get(dt)!.push(document);
   }
 
   return grouped;
@@ -59,9 +59,10 @@ const DocumentList: React.FC<Props> = ({ slug }) => {
       )}
       {docTypes.isError && <Alert color="red">{docTypes.error.message}</Alert>}
       {docTypes.isSuccess &&
-        docTypes.data.map(
-          type =>
-            splitDocs?.[type] && (
+        docTypes.data.map(type => {
+          const documents = splitDocs?.get(type);
+          return (
+            documents && (
               <Fragment key={type}>
                 {type !== "Documents" && (
                   <Title order={3} mt="xl" mb="lg">
@@ -69,13 +70,14 @@ const DocumentList: React.FC<Props> = ({ slug }) => {
                   </Title>
                 )}
                 <Grid>
-                  {splitDocs[type].map(document => (
+                  {documents.map(document => (
                     <DocumentCard key={document.slug} document={document} />
                   ))}
                 </Grid>
               </Fragment>
-            ),
-        )}
+            )
+          );
+        })}
       <Title order={3} mt="xl" mb="lg">
         Add Documents
       </Title>

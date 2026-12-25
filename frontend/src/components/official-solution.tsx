@@ -173,23 +173,27 @@ PdfRenderer.displayName = "PdfRenderer";
  * url: solution/exam123.pdf
  * ```
  */
-export const useOfficialSolutionLanguage = (): Record<
+export const useOfficialSolutionLanguage = (): Map<
   string,
   ComponentRenderer
 > => {
   return useMemo(
-    () => ({
-      official: ({ children }) => {
-        if (typeof children !== "string")
-          return (
-            <Alert color="red">
-              Bad PDF embed. Please report this with a link.
-            </Alert>
-          );
+    () =>
+      new Map([
+        [
+          "official",
+          ({ children }) => {
+            if (typeof children !== "string")
+              return (
+                <Alert color="red">
+                  Bad PDF embed. Please report this with a link.
+                </Alert>
+              );
 
-        return <OfficialSolution value={children.replace(/\n$/, "")} />;
-      },
-    }),
+            return <OfficialSolution value={children.replace(/\n$/, "")} />;
+          },
+        ],
+      ]),
     [],
   );
 };
@@ -211,7 +215,7 @@ const OfficialSolution: React.FC<Props> = React.memo(({ value }) => {
     if (!match) {
       return (
         <>
-          Invalid syntax: the official solution snippet does match the RegEx ($
+          Invalid syntax: the official solution snippet does match the RegEx (
           {REGEX.toString()})
         </>
       );
