@@ -442,12 +442,18 @@ def update_document(
 def delete_document(request, username: str, slug: str):
     objects = Document.objects.prefetch_related("author")
     document = get_object_or_404(objects, author__username=username, slug=slug)
+    document_type = document.document_type
+
     if not document.current_user_can_delete(request):
         return not_allowed()
 
     filenames = [document_file.filename for document_file in document.files.all()]
     success = s3_util.delete_files(settings.COMSOL_DOCUMENT_DIR, filenames)
     document.delete()
+
+    if document_type.id > 4 and not document_type.type_set.exists():
+        document_type.delete()
+
     return success
 
 
