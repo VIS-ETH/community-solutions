@@ -69,4 +69,10 @@ def remove_image(request, filename: str):
 
 @router.get("/get/{filename}/", operation_id="getImage")
 def get_image(request, filename: str):
-    return s3_util.send_file(settings.COMSOL_IMAGE_DIR, filename)
+    response = s3_util.send_file(settings.COMSOL_IMAGE_DIR, filename)
+
+    # Prevent XSS if an SVG contains javascript
+    response["Content-Security-Policy"] = (
+        "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
+    )
+    return response
