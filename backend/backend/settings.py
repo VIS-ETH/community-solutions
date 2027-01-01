@@ -255,6 +255,7 @@ SECURE_CSP = {
         *_branding_csp_sources,
     ],
     "font-src": [CSP.SELF, "data:", "https://fonts.gstatic.com"],
+    "form-action": [CSP.SELF],
     "connect-src": [
         CSP.SELF,
         *_branding_csp_sources,
