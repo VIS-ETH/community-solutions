@@ -2,6 +2,27 @@
 
 All changes to this project are documented here.
 
+## v2027.01.p0
+
+### Important for you
+
+- Fix potential SVG cross-site scripting issue when open uploaded SVGs in a separate tab (!856) by Luca
+- Fix potential client-side denial of service when a document with document type `__proto__` is created (!854) by Luca
+- Replace `react-transition-group` with Mantine Transition (!841) by Burak
+- Upgrade TypeScript to v6 and remove dependency `lodash-es` (!842) by Burak
+- Update `react-image-crop` to v12 (!851, !852) by Renovate Bot and Luca
+  - Cropping PDFs should be less buggy now
+- Cleanup custom document types on document deletion (!853) by Luca
+
+### Behind the scenes
+
+- Unblock Renovate minor updates for OpenTelemetry, Django, and Python (!844, !847) by Burak
+- Migrate to config v2 (!838) by Luca
+- Rewrite links to Gitlab MRs and issues in changelog (!837) by Luca
+- Upgrade dependencies (!830, !827, !839, !843, !845, !852, !855) by Renovate Bot, Burak, and Luca
+
+Many thanks to contributors Burak and Luca.
+
 ## v2026.12.p0
 
 ### Important for you
